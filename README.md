@@ -19,7 +19,7 @@
 
 | 需要 | 说明 |
 |---|---|
-| Node.js 20+ | 跑工具链用；本机已装 v24.23.0 到 `%LOCALAPPDATA%\Programs\nodejs` |
+| Node.js 20+ | 跑工具链用；本机已装 v24.23.0 到 `D:\DevTools\nodejs` |
 | pnpm | 包管理器；本机已装 12.25.1 |
 | Git for Windows | 程序运行时要调用它；本机在 `C:\Program Files\Git` |
 
