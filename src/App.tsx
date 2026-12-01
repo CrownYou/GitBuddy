@@ -545,6 +545,22 @@ export default function App() {
     [dir, reload, snapshot, openAuth],
   )
 
+  useEffect(() => {
+    if (dialog?.kind !== 'auth') return
+    let alive = true
+    api
+      .credentialsList()
+      .then((list) => {
+        if (alive) setCredentials(list)
+      })
+      .catch(() => {
+        if (alive) setCredentials([])
+      })
+    return () => {
+      alive = false
+    }
+  }, [dialog])
+
   const saveCredential = useCallback(async () => {
     setBusy(true)
     try {
@@ -1242,6 +1258,51 @@ export default function App() {
             onChange={(event) => setAuthToken(event.target.value)}
           />
 
+          {credentials.length > 0 && (
+            <div className="cred-list">
+              <div className="cred-title">
+                令牌管理 <em>{credentials.length} 个站点</em>
+              </div>
+              {credentials.map((entry) => (
+                <div key={entry.host} className="cred-row">
+                  <div className="cred-main">
+                    <span className="cred-host">{entry.host}</span>
+                    <span className="cred-user">{entry.username || '未填用户名'}</span>
+                    <span className={`cred-badge${entry.encrypted ? ' is-safe' : ''}`}>
+                      {entry.encrypted ? '已加密' : '未加密'}
+                    </span>
+                  </div>
+                  <div className="cred-actions">
+                    {entry.savedAt > 0 && (
+                      <span className="cred-time">
+                        {new Date(entry.savedAt).toLocaleDateString('zh-CN')} 保存
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      className="ref-btn"
+                      title="把这行填回上面的输入框，方便换一个新令牌"
+                      onClick={() => {
+                        setAuthHost(entry.host)
+                        setAuthUser(entry.username)
+                        setAuthToken('')
+                      }}
+                    >
+                      填入
+                    </button>
+                    <button
+                      type="button"
+                      className="ref-btn danger"
+                      onClick={() => void removeCredential(entry.host)}
+                    >
+                      删除
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
           <details className="token-help" open>
             <summary>怎么获取令牌？</summary>
 
@@ -1301,28 +1362,6 @@ export default function App() {
               令牌等于密码：别发群里、别写进代码。如果泄露了，回上面同一个页面把它删掉即可。
             </p>
           </details>
-
-          {credentials.length > 0 && (
-            <div className="cred-list">
-              <div className="cred-title">已保存的令牌</div>
-              {credentials.map((entry) => (
-                <div key={entry.host} className="cred-row">
-                  <span className="cred-host">{entry.host}</span>
-                  <span className="cred-user">{entry.username || '（未填用户名）'}</span>
-                  <span className={`cred-badge${entry.encrypted ? ' is-safe' : ''}`}>
-                    {entry.encrypted ? '已加密' : '未加密'}
-                  </span>
-                  <button
-                    type="button"
-                    className="ref-btn danger"
-                    onClick={() => void removeCredential(entry.host)}
-                  >
-                    删除
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
         </Dialog>
       )}
 

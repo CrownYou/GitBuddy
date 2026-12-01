@@ -124,8 +124,11 @@ button {
   border-color: #33404f;
 }
 .btn:disabled {
-  opacity: 0.45;
-  cursor: default;
+  opacity: 1;
+  background: var(--panel-2);
+  border-color: var(--border);
+  color: #55627a;
+  cursor: not-allowed;
 }
 .btn-primary {
   background: var(--accent);
@@ -136,6 +139,11 @@ button {
 .btn-primary:hover:not(:disabled) {
   background: #3f7bf0;
   border-color: #3f7bf0;
+}
+.btn-primary:disabled {
+  background: #253247;
+  border-color: #2b3a52;
+  color: #6b7d96;
 }
 .btn-lg {
   padding: 10px 22px;
@@ -403,12 +411,33 @@ button {
   color: var(--muted);
   letter-spacing: 0.5px;
   text-transform: uppercase;
+  margin-bottom: 4px;
+}
+.cred-title em {
+  font-style: normal;
+  color: var(--text-dim);
+  margin-left: 6px;
 }
 .cred-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 0;
+  border-bottom: 1px dashed rgba(35, 43, 54, 0.7);
+}
+.cred-row:last-child {
+  border-bottom: 0;
+}
+.cred-main {
   display: flex;
   align-items: center;
   gap: 8px;
   font-size: 12px;
+}
+.cred-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .cred-host {
   font-family: Consolas, "Cascadia Mono", monospace;
@@ -421,6 +450,11 @@ button {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.cred-time {
+  margin-left: auto;
+  font-size: 10.5px;
+  color: #556173;
 }
 .cred-badge {
   font-size: 10px;

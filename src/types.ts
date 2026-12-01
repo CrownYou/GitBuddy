@@ -109,6 +109,8 @@ export interface CredentialEntry {
   host: string
   username: string
   encrypted: boolean
+  /** 保存时间（毫秒时间戳），老数据可能是 0 */
+  savedAt: number
 }
 
 /** 练习模式的一个场景 */

@@ -55,6 +55,7 @@ function save(host, username, token) {
     username: (username || '').trim(),
     secret: stored,
     encrypted: useEncryption,
+    savedAt: Date.now(),
   }
   writeAll(all)
   return { host: cleanHost, username: all[cleanHost].username, encrypted: useEncryption }
@@ -79,6 +80,7 @@ function list() {
     host,
     username: entry.username || '',
     encrypted: Boolean(entry.encrypted),
+    savedAt: Number(entry.savedAt) || 0,
   }))
 }
 
