@@ -6,7 +6,7 @@ import { DetailPanel } from './components/DetailPanel'
 import { Dialog } from './components/Dialog'
 import { Sidebar } from './components/Sidebar'
 import { WorkingPanel } from './components/WorkingPanel'
-import type { Commit, CommitDetail, RepoSnapshot } from './types'
+import type { Commit, CommitDetail, MergeAnalysis, RepoSnapshot } from './types'
 
 const LAST_REPO_KEY = 'gitbuddy:lastRepo'
 
@@ -16,6 +16,7 @@ type BranchDialog =
   | { kind: 'create' }
   | { kind: 'delete'; name: string }
   | { kind: 'remote'; ref: string }
+  | { kind: 'merge'; branch: string }
   | null
 
 export default function App() {
@@ -34,6 +35,12 @@ export default function App() {
   const [newBranch, setNewBranch] = useState('')
   const [switchAfterCreate, setSwitchAfterCreate] = useState(true)
   const [forceDelete, setForceDelete] = useState(false)
+  const [noFf, setNoFf] = useState(false)
+  const [mergeInfo, setMergeInfo] = useState<{
+    loading: boolean
+    analysis: MergeAnalysis | null
+    error: string | null
+  }>({ loading: false, analysis: null, error: null })
 
   const dir = snapshot?.repo.toplevel ?? null
   const changedCount = snapshot ? snapshot.status.files.length : 0
@@ -238,6 +245,46 @@ export default function App() {
     }
   }, [dir, dialog, reload])
 
+  // 打开合并对话框时先做一次预检，告诉用户会发生什么（以及有没有冲突）
+  useEffect(() => {
+    if (dialog?.kind !== 'merge' || !dir) return
+    let alive = true
+    setMergeInfo({ loading: true, analysis: null, error: null })
+    api
+      .mergeAnalysis(dir, dialog.branch)
+      .then((analysis) => {
+        if (alive) setMergeInfo({ loading: false, analysis, error: null })
+      })
+      .catch((err) => {
+        if (alive) setMergeInfo({ loading: false, analysis: null, error: toMessage(err) })
+      })
+    return () => {
+      alive = false
+    }
+  }, [dialog, dir])
+
+  const handleMerge = useCallback(async () => {
+    if (!dir || dialog?.kind !== 'merge') return
+    const branch = dialog.branch
+    setBusy(true)
+    try {
+      const result = await api.mergeBranch(dir, branch, { noFf })
+      setDialog(null)
+      await reload(true)
+      if (!result.merged) {
+        setFlash(result.message || '没有需要合并的内容')
+      } else if (result.fastForward) {
+        setFlash(`已快进合并 ${branch}，历史保持一条直线`)
+      } else {
+        setFlash(`已合并 ${branch}，图上多了一个合并提交`)
+      }
+    } catch (err) {
+      setError(toMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }, [dir, dialog, noFf, reload])
+
   const layout = useMemo(() => layoutGraph(snapshot?.log ?? []), [snapshot])
   const selectedHash = selected?.hash ?? null
 
@@ -299,6 +346,10 @@ export default function App() {
               setDialog({ kind: 'delete', name })
             }}
             onCheckoutRemote={(ref) => setDialog({ kind: 'remote', ref })}
+            onMergeBranch={(name) => {
+              setNoFf(false)
+              setDialog({ kind: 'merge', branch: name })
+            }}
           />
           <section className="center">
             <div className="center-head">
@@ -450,6 +501,83 @@ export default function App() {
             把 <code>{dialog.ref}</code> 检出到本地。如果本地还没有同名分支，会新建一个并跟踪它，
             相当于 <code>git checkout -b ... --track ...</code>。
           </p>
+        </Dialog>
+      )}
+
+      {dialog?.kind === 'merge' && (
+        <Dialog
+          title="合并分支"
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <button type="button" className="btn" onClick={() => setDialog(null)}>
+                取消
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={
+                  busy ||
+                  mergeInfo.loading ||
+                  Boolean(mergeInfo.error) ||
+                  !mergeInfo.analysis ||
+                  mergeInfo.analysis.upToDate ||
+                  mergeInfo.analysis.conflicts.length > 0
+                }
+                onClick={handleMerge}
+              >
+                合并
+              </button>
+            </>
+          }
+        >
+          <p className="modal-tip">
+            把 <code>{dialog.branch}</code> 合并进当前分支 <code>{currentBranch}</code>，相当于{' '}
+            <code>git merge {dialog.branch}</code>。
+          </p>
+
+          {mergeInfo.loading && <div className="merge-state">正在检查会不会冲突……</div>}
+
+          {mergeInfo.error && <div className="merge-state is-bad">{mergeInfo.error}</div>}
+
+          {mergeInfo.analysis && (
+            <>
+              {mergeInfo.analysis.upToDate && (
+                <div className="merge-state">当前分支已经包含它的全部提交，不需要合并。</div>
+              )}
+
+              {!mergeInfo.analysis.upToDate && mergeInfo.analysis.conflicts.length === 0 && (
+                <div className="merge-state is-ok">
+                  {mergeInfo.analysis.fastForward
+                    ? '可以快进合并：历史会保持一条直线，不会产生合并提交。'
+                    : '会产生一个合并提交：两边都有对方没有的内容，需要把两条历史接起来。'}
+                </div>
+              )}
+
+              {mergeInfo.analysis.conflicts.length > 0 && (
+                <div className="merge-state is-bad">
+                  这 {mergeInfo.analysis.conflicts.length} 个文件会冲突，现在还不能在界面里解决：
+                  <ul className="conflict-list">
+                    {mergeInfo.analysis.conflicts.map((file) => (
+                      <li key={file}>{file}</li>
+                    ))}
+                  </ul>
+                  先手动处理，或者换个时间再合。
+                </div>
+              )}
+
+              {!mergeInfo.analysis.supported && (
+                <div className="merge-state">
+                  你的 Git 版本较老，无法预检冲突。合并可能会停在冲突状态。
+                </div>
+              )}
+            </>
+          )}
+
+          <label className="modal-check">
+            <input type="checkbox" checked={noFf} onChange={(event) => setNoFf(event.target.checked)} />
+            总是生成合并提交（--no-ff，图上会多一条弯线）
+          </label>
         </Dialog>
       )}
 

@@ -5,6 +5,7 @@ import type {
   DiffMode,
   EnvInfo,
   Identity,
+  MergeAnalysis,
   RepoSnapshot,
   RepoStatus,
 } from './types'
@@ -33,6 +34,12 @@ interface GitBuddyBridge {
   deleteBranch(dir: string, name: string, force: boolean): Promise<{ name: string; forced: boolean }>
   switchBranch(dir: string, name: string): Promise<{ name: string }>
   checkoutRemote(dir: string, ref: string): Promise<{ name: string; created: boolean }>
+  mergeAnalysis(dir: string, branch: string): Promise<MergeAnalysis>
+  mergeBranch(
+    dir: string,
+    branch: string,
+    options?: { noFf?: boolean },
+  ): Promise<MergeAnalysis>
 }
 
 declare global {
@@ -79,4 +86,7 @@ export const api = {
     needBridge().deleteBranch(dir, name, force),
   switchBranch: (dir: string, name: string) => needBridge().switchBranch(dir, name),
   checkoutRemote: (dir: string, ref: string) => needBridge().checkoutRemote(dir, ref),
+  mergeAnalysis: (dir: string, branch: string) => needBridge().mergeAnalysis(dir, branch),
+  mergeBranch: (dir: string, branch: string, options?: { noFf?: boolean }) =>
+    needBridge().mergeBranch(dir, branch, options),
 }

@@ -114,7 +114,10 @@ function withHint(message) {
   return hit ? `${text}\n\n💡 ${hit.hint}` : text
 }
 
-async function run(args, cwd) {
+/**
+ * 跑一条 git 命令，不管成功失败都把结果返回（需要读 stdout 里的失败信息时用）。
+ */
+async function runResult(args, cwd) {
   const git = await resolveGit()
   const prefixed = ['-c', 'core.quotepath=false', '-c', 'log.showSignature=false', ...args]
   return new Promise((resolve, reject) => {
@@ -123,19 +126,30 @@ async function run(args, cwd) {
       prefixed,
       { cwd, windowsHide: true, maxBuffer: 64 * 1024 * 1024, encoding: 'buffer' },
       (error, stdout, stderr) => {
-        const out = stdout ? decode(stdout) : ''
-        const errText = stderr ? decode(stderr) : ''
-        if (error) {
-          const e = new Error(withHint(errText || error.message || 'git 执行失败'))
-          e.stderr = errText
-          e.exitCode = error.code
-          reject(e)
+        if (error && typeof error.code === 'string') {
+          // spawn 层面就失败了（比如 git 不存在）
+          reject(error)
           return
         }
-        resolve({ stdout: out, stderr: errText })
+        resolve({
+          code: error ? Number(error.code) : 0,
+          stdout: stdout ? decode(stdout) : '',
+          stderr: stderr ? decode(stderr) : '',
+        })
       },
     )
   })
+}
+
+async function run(args, cwd) {
+  const result = await runResult(args, cwd)
+  if (result.code !== 0) {
+    const e = new Error(withHint(result.stderr || result.stdout || 'git 执行失败'))
+    e.stderr = result.stderr
+    e.exitCode = result.code
+    throw e
+  }
+  return { stdout: result.stdout, stderr: result.stderr }
 }
 
 async function tryRun(args, cwd, fallback) {
@@ -362,6 +376,77 @@ async function commitPatch(dir, sha, file) {
   return stdout
 }
 
+/* ---------------------------------------------------------------- 合并 */
+
+/**
+ * 合并前预检：不碰工作区，只算一算会发生什么。
+ *
+ * 用 `git merge-tree --write-tree`（git 2.38+）在对象库里做一次「假合并」，
+ * 冲突文件会列在输出里。这样就不会出现「合并到一半卡在冲突状态」的烂摊子。
+ */
+async function mergeAnalysis(dir, branch) {
+  const head = (await run(['rev-parse', 'HEAD'], dir)).stdout.trim()
+  const target = (await run(['rev-parse', '--verify', `${branch}^{commit}`], dir)).stdout.trim()
+
+  // 两种情况都算「已经是最新」：同一个提交，或者目标分支已经被合进 HEAD
+  const contained = await runResult(['merge-base', '--is-ancestor', branch, 'HEAD'], dir)
+  if (head === target || contained.code === 0) {
+    return { branch, upToDate: true, fastForward: false, conflicts: [], supported: true }
+  }
+
+  const ancestor = await runResult(['merge-base', '--is-ancestor', 'HEAD', branch], dir)
+  const fastForward = ancestor.code === 0
+
+  const probe = await runResult(['merge-tree', '--write-tree', '--name-only', 'HEAD', branch], dir)
+  if (probe.code !== 0 && /unknown option|usage:/i.test(probe.stderr)) {
+    return { branch, upToDate: false, fastForward, conflicts: [], supported: false }
+  }
+
+  const conflicts = probe.code === 0 ? [] : parseMergeTreeConflicts(probe.stdout)
+  return { branch, upToDate: false, fastForward, conflicts, supported: true }
+}
+
+/** merge-tree --name-only 的输出：第一行是树对象，空行之前每行一个冲突文件 */
+function parseMergeTreeConflicts(stdout) {
+  const lines = stdout.split('\n')
+  const files = []
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i].trim()
+    if (!line) break
+    files.push(line)
+  }
+  return [...new Set(files)]
+}
+
+async function mergeBranch(dir, branch, options = {}) {
+  const analysis = await mergeAnalysis(dir, branch)
+
+  if (analysis.upToDate) {
+    return { ...analysis, merged: false, message: '当前分支已经包含了这个分支的全部提交，不需要合并。' }
+  }
+
+  if (analysis.conflicts.length > 0) {
+    const error = new Error(
+      `合并会在这 ${analysis.conflicts.length} 个文件里冲突：\n${analysis.conflicts.join('\n')}\n\n冲突解决还没做，先别合。`,
+    )
+    error.code = 'MERGE_CONFLICT'
+    error.conflicts = analysis.conflicts
+    throw error
+  }
+
+  const args = ['merge', '--no-edit']
+  if (options.noFf) args.push('--no-ff')
+  args.push(branch)
+
+  const { stdout } = await run(args, dir)
+  return {
+    ...analysis,
+    merged: true,
+    fastForward: analysis.fastForward && !options.noFf,
+    output: stdout.trim(),
+  }
+}
+
 /* -------------------------------------------------------------- 分支操作 */
 
 function cleanBranchName(name) {
@@ -538,4 +623,6 @@ module.exports = {
   deleteBranch,
   switchTo,
   checkoutRemote,
+  mergeAnalysis,
+  mergeBranch,
 }

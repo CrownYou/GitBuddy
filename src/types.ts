@@ -86,6 +86,20 @@ export interface RepoSnapshot {
 /** 查看工作区差异时的三种来源 */
 export type DiffMode = 'worktree' | 'staged' | 'untracked'
 
+/** 合并前预检的结果 */
+export interface MergeAnalysis {
+  branch: string
+  upToDate: boolean
+  fastForward: boolean
+  conflicts: string[]
+  /** false 表示这个 Git 版本太老，不支持 merge-tree 预检 */
+  supported: boolean
+  /** mergeBranch 之后才有 */
+  merged?: boolean
+  message?: string
+  output?: string
+}
+
 export interface EnvInfo {
   gitCommand: string
   gitVersion: string

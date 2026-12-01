@@ -35,4 +35,6 @@ contextBridge.exposeInMainWorld('gitbuddy', {
   deleteBranch: (dir, name, force) => invoke('deleteBranch', dir, name, force),
   switchBranch: (dir, name) => invoke('switchBranch', dir, name),
   checkoutRemote: (dir, ref) => invoke('checkoutRemote', dir, ref),
+  mergeAnalysis: (dir, branch) => invoke('mergeAnalysis', dir, branch),
+  mergeBranch: (dir, branch, options) => invoke('mergeBranch', dir, branch, options),
 })

@@ -103,6 +103,8 @@ handle('createBranch', (dir, name, options) => git.createBranch(dir, name, optio
 handle('deleteBranch', (dir, name, force) => git.deleteBranch(dir, name, force))
 handle('switchBranch', (dir, name) => git.switchTo(dir, name))
 handle('checkoutRemote', (dir, ref) => git.checkoutRemote(dir, ref))
+handle('mergeAnalysis', (dir, branch) => git.mergeAnalysis(dir, branch))
+handle('mergeBranch', (dir, branch, options) => git.mergeBranch(dir, branch, options))
 
 app.whenReady().then(() => {
   createWindow()

@@ -10,6 +10,7 @@ interface Props {
   onSwitchBranch: (name: string) => void
   onDeleteBranch: (name: string) => void
   onCheckoutRemote: (ref: string) => void
+  onMergeBranch: (name: string) => void
 }
 
 export function Sidebar({
@@ -21,6 +22,7 @@ export function Sidebar({
   onSwitchBranch,
   onDeleteBranch,
   onCheckoutRemote,
+  onMergeBranch,
 }: Props) {
   const untracked = status.files.filter((f) => f.x === '?' || f.y === '?').length
   const staged = status.files.filter((f) => f.x !== ' ' && f.x !== '?').length
@@ -111,6 +113,9 @@ export function Sidebar({
                 <span className="ref-actions">
                   <button type="button" className="ref-btn" onClick={() => onSwitchBranch(b.name)}>
                     切换
+                  </button>
+                  <button type="button" className="ref-btn" onClick={() => onMergeBranch(b.name)}>
+                    合并
                   </button>
                   <button
                     type="button"
