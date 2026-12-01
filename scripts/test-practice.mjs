@@ -1,19 +1,16 @@
 /**
- * 练习模式自检：沙盒仓库生成、关卡判定、冲突场景准备。
+ * 练习模式自检：6 个分章场景，逐个生成并"真的做一遍"，验证关卡判定。
  * 用法：node scripts/test-practice.mjs
  */
 import { createRequire } from 'node:module'
-import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 
 const require = createRequire(import.meta.url)
 const git = require('../electron/git.js')
 const practice = require('../electron/practice.js')
 
-const GIT = process.env.GITBUDDY_GIT || 'C:\\Program Files\\Git\\cmd\\git.exe'
-process.env.GITBUDDY_GIT = GIT
+process.env.GITBUDDY_GIT = process.env.GITBUDDY_GIT || 'C:\\Program Files\\Git\\cmd\\git.exe'
 
 const dst = path.resolve('.tmp/test-practice')
 const lines = []
@@ -24,92 +21,109 @@ function check(name, ok, detail = '') {
   if (!ok) failures += 1
 }
 
-const raw = (args) => spawnSync(GIT, args, { cwd: dst, encoding: 'utf8' })
+const write = (rel, text) => fs.writeFileSync(path.join(dst, rel), text, 'utf8')
+const allDone = (state) => state.tasks.every((t) => t.done)
+const doneIds = (state) => state.tasks.filter((t) => t.done).map((t) => t.id)
 
-/* 1. 初始状态 */
-await practice.buildPracticeRepo(dst)
-const initial = await git.openRepo(dst)
-check('练习仓库已生成', Boolean(initial.repo.toplevel), initial.repo.toplevel)
-check('初始 2 次提交', initial.log.length === 2, `${initial.log.length}`)
-check('初始工作区干净', initial.status.files.length === 0, '')
-check('初始只有 main', initial.branches.filter((b) => b.kind === 'local').length === 1, '')
+/* 0. 场景清单 */
+const scenarios = practice.listScenarios()
+check('场景数量为 6', scenarios.length === 6, scenarios.map((s) => s.id).join(','))
+check('场景带章节号', scenarios.every((s) => /^第 \d 章$/.test(s.chapter)), scenarios[0]?.chapter)
 
-let levels = await practice.checkLevels(dst)
-const byId = (list, id) => list.find((l) => l.id === id)
-check('关卡共 5 个', levels.length === 5, levels.map((l) => l.id).join(','))
-check('初始「提交」未完成', byId(levels, 'commit').done === false, '')
-check('初始「工作区干净」已完成', byId(levels, 'clean').done === true, '')
-check('初始「冲突」未完成', byId(levels, 'conflict').done === false, '')
+/* 1. 四层模型 */
+await practice.buildScenario(dst, 'four-zones')
+let state = await practice.checkScenario(dst)
+check('四层模型：初始只有一半未完成', state.tasks.filter((t) => t.done).length === 0, doneIds(state).join(','))
 
-/* 2. 完成一次提交 */
-fs.writeFileSync(path.join(dst, 'src/level1.txt'), 'level 1\n', 'utf8')
-execFileSync(GIT, ['add', '-A'], { cwd: dst })
-execFileSync(GIT, ['commit', '-m', '第三次提交', '--quiet'], { cwd: dst })
-levels = await practice.checkLevels(dst)
-check('提交关卡通过', byId(levels, 'commit').done === true, '')
+await git.stage(dst, ['src/main.c', 'src/menu.c'])
+await git.commit(dst, '搬进暂存区并提交', '')
+state = await practice.checkScenario(dst)
+check('四层模型：三项全过', allDone(state), doneIds(state).join(','))
 
-/* 3. 建分支 + 合并（--no-ff 才有合并提交） */
-execFileSync(GIT, ['checkout', '-b', 'feature/practice', '--quiet'], { cwd: dst })
-fs.writeFileSync(path.join(dst, 'src/level2.txt'), 'branch work\n', 'utf8')
-execFileSync(GIT, ['add', '-A'], { cwd: dst })
-execFileSync(GIT, ['commit', '-m', '分支上的提交', '--quiet'], { cwd: dst })
-execFileSync(GIT, ['checkout', 'main', '--quiet'], { cwd: dst })
+/* 2. 第一次提交 */
+await practice.buildScenario(dst, 'first-commit')
+write('src/main.c', 'int main(void) {\n    /* 程序入口，先打印菜单 */\n    return 0;\n}\n')
+await git.stage(dst, ['src/main.c'])
+await git.commit(dst, '补完主函数注释', '')
+state = await practice.checkScenario(dst)
+check('第一次提交：还差 notes.txt', !allDone(state) && doneIds(state).includes('commit-main'), doneIds(state).join(','))
 
-levels = await practice.checkLevels(dst)
-check('分支关卡通过', byId(levels, 'branch').done === true, '')
+await git.stage(dst, ['notes.txt'])
+await git.commit(dst, '记一笔笔记', '')
+state = await practice.checkScenario(dst)
+check('第一次提交：三项全过', allDone(state), doneIds(state).join(','))
 
-await git.mergeBranch(dst, 'feature/practice', { noFf: true })
-levels = await practice.checkLevels(dst)
-check('合并关卡通过', byId(levels, 'merge').done === true, '')
+/* 3. 读懂历史 */
+await practice.buildScenario(dst, 'read-history')
+const before = (await git.openRepo(dst)).log.length
+write('src/calc.c', 'int add(int a, int b) {\n    return a + b;\n}\n\nint sub(int a, int b) {\n    return a - b;\n}\n')
+state = await practice.checkScenario(dst)
+check('读懂历史：改对后「修复」立即通过', doneIds(state).includes('fixed'), doneIds(state).join(','))
 
-/* 4. 准备冲突场景并真打一次冲突 */
-const prepared = await practice.prepareConflict(dst)
-check('冲突场景已准备', prepared.created === true, JSON.stringify(prepared))
-const twice = await practice.prepareConflict(dst)
-check('重复准备不会重复造', twice.created === false, JSON.stringify(twice))
+await git.stage(dst, ['src/calc.c'])
+await git.commit(dst, '修正加法实现', '')
+state = await practice.checkScenario(dst)
+check('读懂历史：三项全过', allDone(state), `${before} 次提交起`)
+check('读懂历史：确实多了一次提交', (await git.openRepo(dst)).log.length === before + 1, '')
 
-levels = await practice.checkLevels(dst)
-const beforeConflict = byId(levels, 'conflict').done
-check('冲突关卡此时仍未通过', beforeConflict === false, '准备场景本身不算过关')
+/* 4. 分支初体验 */
+await practice.buildScenario(dst, 'branch-basic')
+await git.createBranch(dst, 'feature/login', { switch: true })
+write('src/login.c', 'int login(void) { return 0; }\n')
+await git.stage(dst, ['src/login.c'])
+await git.commit(dst, '实现登录', '')
+state = await practice.checkScenario(dst)
+check('分支：前两项已过，切回未做', doneIds(state).join(',') === 'branch,commit-on-branch', doneIds(state).join(','))
 
-const conflicting = await git.mergeBranch(dst, 'conflict/demo', { allowConflicts: true })
-check('合并真的撞上冲突', conflicting.conflicted === true, JSON.stringify(conflicting.conflicts))
+await git.switchTo(dst, 'main')
+state = await practice.checkScenario(dst)
+check('分支：三项全过', allDone(state), doneIds(state).join(','))
+
+/* 5. 两种合并 */
+await practice.buildScenario(dst, 'merge-basic')
+const ff = await git.mergeBranch(dst, 'feature/ff')
+check('合并：快进没有合并提交', ff.merged === true, JSON.stringify({ ff: ff.fastForward }))
+state = await practice.checkScenario(dst)
+const afterFf = doneIds(state)
+check(
+  '合并：快进任务已过，三方未做',
+  afterFf.includes('merge-ff') && !afterFf.includes('merge-three'),
+  afterFf.join(','),
+)
+
+const three = await git.mergeBranch(dst, 'feature/three-way')
+state = await practice.checkScenario(dst)
+check('合并：三项全过', allDone(state), doneIds(state).join(','))
+check('合并：三方合并产生了合并提交', three.fastForward === false, '')
+
+/* 6. 解决冲突 */
+await practice.buildScenario(dst, 'conflict-basic')
+const conflicted = await git.mergeBranch(dst, 'conflict/demo', { allowConflicts: true })
+check('冲突：确实撞上了', conflicted.conflicted === true, JSON.stringify(conflicted.conflicts))
+state = await practice.checkScenario(dst)
+check('冲突：合并任务已过，未完成合并', doneIds(state).join(',') === 'merged', doneIds(state).join(','))
 
 await git.resolveConflict(dst, 'src/main.c', 'ours')
-await git.completeMerge(dst, '解决练习冲突')
+await git.completeMerge(dst, '解决冲突')
+state = await practice.checkScenario(dst)
+check('冲突：三项全过', allDone(state), doneIds(state).join(','))
 
-levels = await practice.checkLevels(dst)
-check('冲突关卡通过', byId(levels, 'conflict').done === true, '')
-check('工作区仍然干净', byId(levels, 'clean').done === true, '')
-
-/* 5. 重置后回到初始 */
-await practice.buildPracticeRepo(dst)
-const reset = await git.openRepo(dst)
-check('重置后提交数回到 2', reset.log.length === 2, `${reset.log.length}`)
-check('重置后没有残留分支', reset.branches.filter((b) => b.kind === 'local').length === 1, '')
-
-/* 6. 非法目录（放到仓库外面，避免 git 向上找到父仓库） */
-const notRepo = path.join(os.tmpdir(), 'gitbuddy-practice-broken')
-fs.rmSync(notRepo, { recursive: true, force: true })
-fs.mkdirSync(notRepo, { recursive: true })
-let broken = ''
+/* 7. 不是练习仓库要报错 */
+const lonely = path.resolve('.tmp/test-practice-lonely')
+fs.rmSync(lonely, { recursive: true, force: true })
+fs.mkdirSync(lonely, { recursive: true })
+let error = ''
 try {
-  await practice.checkLevels(notRepo)
-} catch (error) {
-  broken = error.message
+  await practice.checkScenario(lonely)
+} catch (e) {
+  error = e.message
 }
-check('非仓库目录给出错误', broken.includes('还不是 Git 仓库'), broken.split('\n')[0])
+check('非练习目录给出明确提示', error.includes('不是练习仓库'), error.split('\n')[0])
 
-/* 7. 在别人的仓库里建的空目录，不能被当成练习仓库 */
-const insideRepo = path.join(dst, 'nested-empty')
-fs.mkdirSync(insideRepo, { recursive: true })
-let nested = ''
-try {
-  await practice.checkLevels(insideRepo)
-} catch (error) {
-  nested = error.message
-}
-check('仓库内的子目录被识别出来', nested.includes('还不是 Git 仓库'), nested.split('\n')[0])
+/* 8. 重建会清空进度 */
+await practice.buildScenario(dst, 'four-zones')
+state = await practice.checkScenario(dst)
+check('重建后进度归零', state.tasks.every((t) => !t.done), '')
 
 lines.push('')
 lines.push(failures === 0 ? 'ALL PASSED' : `${failures} FAILED`)

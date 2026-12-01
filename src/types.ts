@@ -111,12 +111,27 @@ export interface CredentialEntry {
   encrypted: boolean
 }
 
-/** 练习模式的一个关卡 */
-export interface PracticeLevel {
+/** 练习模式的一个场景 */
+export interface PracticeScenario {
+  id: string
+  chapter: string
+  title: string
+  summary: string
+}
+
+/** 场景里的一个任务 */
+export interface PracticeTask {
   id: string
   title: string
   hint: string
   done: boolean
+}
+
+export interface PracticeState {
+  scenarioId: string
+  chapter: string
+  title: string
+  tasks: PracticeTask[]
 }
 
 export interface RepoSnapshot {

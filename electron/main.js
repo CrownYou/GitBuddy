@@ -163,19 +163,15 @@ handle('secretsAvailable', () => secrets.encryptionAvailable())
 
 handle('practiceDir', () => practice.defaultDir(app.getPath('documents')))
 
-handle('practiceCreate', async () => {
+handle('practiceScenarios', () => practice.listScenarios())
+
+handle('practiceBuild', async (id) => {
   const dir = practice.defaultDir(app.getPath('documents'))
-  await practice.buildPracticeRepo(dir)
-  return { dir, snapshot: await git.openRepo(dir) }
+  await practice.buildScenario(dir, id)
+  return { dir, scenarioId: id, snapshot: await git.openRepo(dir) }
 })
 
-handle('practiceReset', async (dir) => {
-  await practice.buildPracticeRepo(dir)
-  return { dir, snapshot: await git.openRepo(dir) }
-})
-
-handle('practicePrepareConflict', (dir) => practice.prepareConflict(dir))
-handle('practiceCheck', (dir) => practice.checkLevels(dir))
+handle('practiceCheck', (dir) => practice.checkScenario(dir))
 
 /* ---------------------------------------------------------------- 撤销 */
 

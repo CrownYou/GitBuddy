@@ -12,7 +12,8 @@ import type {
   CommitDetail,
   CredentialEntry,
   MergeAnalysis,
-  PracticeLevel,
+  PracticeScenario,
+  PracticeState,
   RepoSnapshot,
 } from './types'
 
@@ -72,7 +73,8 @@ export default function App() {
   const [credentials, setCredentials] = useState<CredentialEntry[]>([])
 
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([])
-  const [practiceLevels, setPracticeLevels] = useState<PracticeLevel[]>([])
+  const [practiceScenarios, setPracticeScenarios] = useState<PracticeScenario[]>([])
+  const [practiceState, setPracticeState] = useState<PracticeState | null>(null)
   const [practicePath, setPracticePath] = useState('')
 
   const dir = snapshot?.repo.toplevel ?? null
@@ -534,11 +536,11 @@ export default function App() {
 
   /* -------------------------------------------------------------- 练习 */
 
-  const loadPractice = useCallback(async (dir: string) => {
+  const loadPracticeState = useCallback(async (dir: string) => {
     try {
-      setPracticeLevels(await api.practiceCheck(dir))
+      setPracticeState(await api.practiceCheck(dir))
     } catch {
-      setPracticeLevels([])
+      setPracticeState(null)
     }
   }, [])
 
@@ -546,67 +548,46 @@ export default function App() {
     if (dialog?.kind !== 'practice') return
     let alive = true
     api
+      .practiceScenarios()
+      .then((list) => {
+        if (alive) setPracticeScenarios(list)
+      })
+      .catch(() => setPracticeScenarios([]))
+    api
       .practiceDir()
       .then(async (dir) => {
         if (!alive) return
         setPracticePath(dir)
         try {
-          const levels = await api.practiceCheck(dir)
-          if (alive) setPracticeLevels(levels)
+          const state = await api.practiceCheck(dir)
+          if (alive) setPracticeState(state)
         } catch {
-          if (alive) setPracticeLevels([])
+          if (alive) setPracticeState(null)
         }
       })
-      .catch(() => setPracticeLevels([]))
+      .catch(() => setPracticeState(null))
     return () => {
       alive = false
     }
   }, [dialog])
 
-  const startPractice = useCallback(
-    async (reset: boolean) => {
+  const startScenario = useCallback(
+    async (id: string) => {
       setBusy(true)
       try {
-        const dir = practicePath || (await api.practiceDir())
-        let target = dir
-        if (reset) {
-          const result = await api.practiceReset(dir)
-          target = result.dir
-        } else {
-          try {
-            await api.practiceCheck(dir)
-          } catch {
-            const result = await api.practiceCreate()
-            target = result.dir
-          }
-        }
-        setPracticePath(target)
-        await openDir(target)
-        await loadPractice(target)
-        setFlash(reset ? '练习仓库已重置' : '练习仓库已就绪')
+        const result = await api.practiceBuild(id)
+        setPracticePath(result.dir)
+        await openDir(result.dir)
+        await loadPracticeState(result.dir)
+        setFlash('练习场景已生成，按右边的任务一步步做')
       } catch (err) {
         setError(toMessage(err))
       } finally {
         setBusy(false)
       }
     },
-    [practicePath, openDir, loadPractice],
+    [openDir, loadPracticeState],
   )
-
-  const prepareConflictScenario = useCallback(async () => {
-    setBusy(true)
-    try {
-      const dir = practicePath || (await api.practiceDir())
-      const result = await api.practicePrepareConflict(dir)
-      if (dir === snapshot?.repo.toplevel) await reload(true)
-      await loadPractice(dir)
-      setFlash(result.created ? '冲突场景准备好了：把 conflict/demo 合并进 main' : '冲突场景已经存在了')
-    } catch (err) {
-      setError(toMessage(err))
-    } finally {
-      setBusy(false)
-    }
-  }, [practicePath, snapshot, reload, loadPractice])
 
   const layout = useMemo(() => layoutGraph(snapshot?.log ?? []), [snapshot])
   const selectedHash = selected?.hash ?? null
@@ -1122,50 +1103,69 @@ export default function App() {
                 type="button"
                 className="btn"
                 disabled={busy}
-                onClick={() => void loadPractice(practicePath)}
+                onClick={() => void loadPracticeState(practicePath)}
               >
                 刷新进度
               </button>
-              <button type="button" className="btn" disabled={busy} onClick={() => void startPractice(true)}>
-                重置练习仓库
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={busy}
-                onClick={() => void startPractice(false)}
-              >
-                打开练习仓库
+              <button type="button" className="btn" onClick={() => setDialog(null)}>
+                关闭
               </button>
             </>
           }
         >
           <p className="modal-tip">
-            练习仓库在 <code>{practicePath || '文档\\GitBuddy练习'}</code>，随便折腾，坏了就重置。
-            所有关卡都按仓库的<strong>真实状态</strong>判定，换个做法也能过。
+            每个场景对应课程的一章，选中后会<strong>重建</strong>练习仓库（
+            <code>{practicePath || '文档\\GitBuddy练习'}</code>），原来的进度会清空。
           </p>
 
-          <ol className="level-list">
-            {practiceLevels.length === 0 && <li className="empty">还没有练习仓库，点「打开练习仓库」会新建一个。</li>}
-            {practiceLevels.map((level, index) => (
-              <li key={level.id} className={level.done ? 'is-done' : ''}>
-                <span className="level-mark">{level.done ? '✓' : index + 1}</span>
-                <div className="level-text">
-                  <div className="level-title">{level.title}</div>
-                  {!level.done && <div className="level-hint">{level.hint}</div>}
+          <div className="scenario-list">
+            {practiceScenarios.map((scenario) => (
+              <div
+                key={scenario.id}
+                className={`scenario-row${practiceState?.scenarioId === scenario.id ? ' is-current' : ''}`}
+              >
+                <div className="scenario-text">
+                  <div className="scenario-title">
+                    <span className="scenario-chapter">{scenario.chapter}</span>
+                    {scenario.title}
+                  </div>
+                  <div className="scenario-summary">{scenario.summary}</div>
                 </div>
-              </li>
+                <button
+                  type="button"
+                  className="btn btn-small"
+                  disabled={busy}
+                  onClick={() => void startScenario(scenario.id)}
+                >
+                  {practiceState?.scenarioId === scenario.id ? '重做' : '开始'}
+                </button>
+              </div>
             ))}
-          </ol>
+          </div>
 
-          <button
-            type="button"
-            className="btn btn-small"
-            disabled={busy}
-            onClick={() => void prepareConflictScenario()}
-          >
-            准备冲突场景（造一对改同一行的分支）
-          </button>
+          {practiceState ? (
+            <>
+              <div className="practice-current">
+                当前：{practiceState.chapter} {practiceState.title}
+                <em>
+                  {practiceState.tasks.filter((t) => t.done).length}/{practiceState.tasks.length}
+                </em>
+              </div>
+              <ol className="level-list">
+                {practiceState.tasks.map((task, index) => (
+                  <li key={task.id} className={task.done ? 'is-done' : ''}>
+                    <span className="level-mark">{task.done ? '✓' : index + 1}</span>
+                    <div className="level-text">
+                      <div className="level-title">{task.title}</div>
+                      {!task.done && <div className="level-hint">{task.hint}</div>}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </>
+          ) : (
+            <div className="merge-state">还没有练习仓库。选一个场景点「开始」。</div>
+          )}
         </Dialog>
       )}
 

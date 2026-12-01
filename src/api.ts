@@ -9,7 +9,8 @@ import type {
   EnvInfo,
   Identity,
   MergeAnalysis,
-  PracticeLevel,
+  PracticeScenario,
+  PracticeState,
   RemoteInfo,
   RepoSnapshot,
   RepoState,
@@ -66,10 +67,9 @@ interface GitBuddyBridge {
   credentialsRemove(host: string): Promise<{ host: string }>
   secretsAvailable(): Promise<boolean>
   practiceDir(): Promise<string>
-  practiceCreate(): Promise<{ dir: string; snapshot: RepoSnapshot }>
-  practiceReset(dir: string): Promise<{ dir: string; snapshot: RepoSnapshot }>
-  practicePrepareConflict(dir: string): Promise<{ created: boolean }>
-  practiceCheck(dir: string): Promise<PracticeLevel[]>
+  practiceScenarios(): Promise<PracticeScenario[]>
+  practiceBuild(id: string): Promise<{ dir: string; scenarioId: string; snapshot: RepoSnapshot }>
+  practiceCheck(dir: string): Promise<PracticeState>
   resetTo(dir: string, target: string, mode: 'soft' | 'hard'): Promise<{ target: string; mode: string }>
   revParse(dir: string, ref: string): Promise<string>
 }
@@ -139,9 +139,8 @@ export const api = {
   credentialsRemove: (host: string) => needBridge().credentialsRemove(host),
   secretsAvailable: () => needBridge().secretsAvailable(),
   practiceDir: () => needBridge().practiceDir(),
-  practiceCreate: () => needBridge().practiceCreate(),
-  practiceReset: (dir: string) => needBridge().practiceReset(dir),
-  practicePrepareConflict: (dir: string) => needBridge().practicePrepareConflict(dir),
+  practiceScenarios: () => needBridge().practiceScenarios(),
+  practiceBuild: (id: string) => needBridge().practiceBuild(id),
   practiceCheck: (dir: string) => needBridge().practiceCheck(dir),
   resetTo: (dir: string, target: string, mode: 'soft' | 'hard') =>
     needBridge().resetTo(dir, target, mode),
