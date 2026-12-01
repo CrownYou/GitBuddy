@@ -1,10 +1,26 @@
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
+import fs from 'node:fs'
+import path from 'node:path'
 
 const require = createRequire(import.meta.url)
-const viteBin = require.resolve('vite/bin/vite.js')
-const electronBin = require('electron')
 
+function resolveViteBin() {
+  const candidates = []
+  try {
+    candidates.push(path.join(path.dirname(require.resolve('vite/package.json')), 'bin', 'vite.js'))
+  } catch {
+    // vite 的 exports 里可能不暴露 package.json，走下面的兜底
+  }
+  candidates.push(path.join(process.cwd(), 'node_modules', 'vite', 'bin', 'vite.js'))
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) return candidate
+  }
+  throw new Error('找不到 vite，请先运行 pnpm install')
+}
+
+const viteBin = resolveViteBin()
+const electronBin = require('electron')
 const DEV_URL = 'http://localhost:5173'
 
 const vite = spawn(process.execPath, [viteBin, '--port', '5173', '--strictPort'], {
@@ -32,8 +48,8 @@ if (!ready) {
   process.exit(1)
 }
 
-// 有些工具链（包括部分编辑器扩展宿主）会把 ELECTRON_RUN_AS_NODE 设为 1，
-// 那样 Electron 会退化成纯 Node 进程，ipcMain 直接是 undefined。必须删掉而不是置空。
+// 有些工具链会把 ELECTRON_RUN_AS_NODE 设为 1，那样 Electron 会退化成纯 Node 进程，
+// ipcMain 直接是 undefined。必须删掉这个变量，而不是置空。
 const childEnv = { ...process.env, VITE_DEV_SERVER_URL: DEV_URL }
 delete childEnv.ELECTRON_RUN_AS_NODE
 
