@@ -123,7 +123,10 @@ export interface PracticeScenario {
 export interface PracticeTask {
   id: string
   title: string
-  hint: string
+  /** 为什么这么做（原理） */
+  why: string
+  /** 具体怎么做（操作步骤） */
+  how: string
   done: boolean
 }
 
@@ -131,6 +134,8 @@ export interface PracticeState {
   scenarioId: string
   chapter: string
   title: string
+  background: string
+  goal: string
   tasks: PracticeTask[]
 }
 

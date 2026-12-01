@@ -407,11 +407,93 @@ button {
 .level-list li.is-done .level-title {
   color: #9fe3c0;
 }
-.level-hint {
-  margin-top: 3px;
+
+/* 任务的「为什么 / 怎么做」 */
+.task-line {
+  display: flex;
+  gap: 7px;
+  margin-top: 6px;
   font-size: 11.5px;
+  line-height: 1.65;
+  color: var(--text-dim);
+}
+.task-label {
+  flex: none;
+  align-self: flex-start;
+  font-size: 10px;
+  font-weight: 700;
+  border-radius: 3px;
+  padding: 1px 5px;
+  margin-top: 1px;
+  white-space: nowrap;
+}
+.task-label.why {
+  background: rgba(163, 113, 247, 0.16);
+  color: #c9acff;
+  border: 1px solid rgba(163, 113, 247, 0.4);
+}
+.task-label.how {
+  background: rgba(79, 140, 255, 0.16);
+  color: #9cc0ff;
+  border: 1px solid rgba(79, 140, 255, 0.4);
+}
+.task-body {
+  min-width: 0;
+}
+
+/* 常驻引导条 */
+.practice-guide {
+  flex: none;
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--panel);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.practice-guide.is-open {
+  max-height: 300px;
+}
+.guide-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+}
+.guide-chapter {
+  font-size: 10.5px;
+  color: #8fb6ff;
+  border: 1px solid rgba(79, 140, 255, 0.4);
+  border-radius: 4px;
+  padding: 0 5px;
+}
+.guide-title {
+  font-size: 12.5px;
+  font-weight: 650;
+}
+.guide-progress {
+  font-size: 11.5px;
+  color: #7dd68a;
+  font-variant-numeric: tabular-nums;
+}
+.guide-head .ref-btn:first-of-type {
+  margin-left: auto;
+}
+.guide-body {
+  padding: 0 14px 12px;
+  overflow: auto;
+}
+.guide-bg {
+  margin: 0 0 6px;
+  font-size: 11.5px;
+  line-height: 1.7;
   color: var(--muted);
-  line-height: 1.6;
+}
+.guide-goal {
+  margin: 0 0 10px;
+  font-size: 11.5px;
+  line-height: 1.7;
+  color: #9cc0ff;
 }
 
 /* 场景列表 */

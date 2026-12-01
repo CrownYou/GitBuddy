@@ -5,6 +5,8 @@ import { CommitGraph } from './components/CommitGraph'
 import { ConflictPanel } from './components/ConflictPanel'
 import { DetailPanel } from './components/DetailPanel'
 import { Dialog } from './components/Dialog'
+import { PracticeGuide } from './components/PracticeGuide'
+import { PracticeTasks } from './components/PracticeTasks'
 import { Sidebar } from './components/Sidebar'
 import { WorkingPanel } from './components/WorkingPanel'
 import type {
@@ -545,6 +547,25 @@ export default function App() {
   }, [])
 
   useEffect(() => {
+    if (!dir) {
+      setPracticeState(null)
+      return
+    }
+    let alive = true
+    api
+      .practiceCheck(dir)
+      .then((state) => {
+        if (alive) setPracticeState(state)
+      })
+      .catch(() => {
+        if (alive) setPracticeState(null)
+      })
+    return () => {
+      alive = false
+    }
+  }, [dir, snapshot])
+
+  useEffect(() => {
     if (dialog?.kind !== 'practice') return
     let alive = true
     api
@@ -706,6 +727,13 @@ export default function App() {
                 {snapshot.log.length} 个提交 · 点一个提交看它改了什么 · 圆点是提交，线是父子关系
               </span>
             </div>
+            {practiceState && (
+              <PracticeGuide
+                state={practiceState}
+                onRefresh={() => void loadPracticeState(snapshot.repo.toplevel)}
+                onChoose={() => setDialog({ kind: 'practice' })}
+              />
+            )}
             <CommitGraph layout={layout} selected={selectedHash} onSelect={handleSelectCommit} />
           </section>
 
@@ -1151,17 +1179,8 @@ export default function App() {
                   {practiceState.tasks.filter((t) => t.done).length}/{practiceState.tasks.length}
                 </em>
               </div>
-              <ol className="level-list">
-                {practiceState.tasks.map((task, index) => (
-                  <li key={task.id} className={task.done ? 'is-done' : ''}>
-                    <span className="level-mark">{task.done ? '✓' : index + 1}</span>
-                    <div className="level-text">
-                      <div className="level-title">{task.title}</div>
-                      {!task.done && <div className="level-hint">{task.hint}</div>}
-                    </div>
-                  </li>
-                ))}
-              </ol>
+              <p className="guide-bg">{practiceState.background}</p>
+              <PracticeTasks tasks={practiceState.tasks} />
             </>
           ) : (
             <div className="merge-state">还没有练习仓库。选一个场景点「开始」。</div>

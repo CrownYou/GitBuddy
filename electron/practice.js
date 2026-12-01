@@ -4,7 +4,8 @@
  * 练习模式：分章沙盒。
  *
  * 每个场景 = 一个函数造出来的仓库 + 一组「按仓库真实状态判定」的任务。
- * 场景生成后会在 .git 里写一个标记文件，用来记住这个仓库属于哪个场景。
+ * 每个任务都带 why（为什么这么做）和 how（具体怎么点），因为练习时的关键是
+ * 让学生知道"这一步在解决什么问题"，而不是照着点。
  */
 
 const path = require('node:path')
@@ -31,17 +32,30 @@ function writeMarker(dir, id) {
   fs.writeFileSync(path.join(dir, '.git', MARKER), id, 'utf8')
 }
 
-function commitAll(dir, message, date) {
-  const run = (args) => git.run(args, dir)
-  return (async () => {
-    await run(['add', '-A'])
-    await run(['commit', '-m', message, '--quiet'])
-    if (date) {
-      const head = (await run(['rev-parse', 'HEAD'])).stdout.trim()
-      // 用环境变量不好传，直接 amend 日期意义不大，这里省略
-      return head
+/**
+ * 删除练习仓库。Windows 上文件经常被编辑器/资源管理器短暂占用，直接 rm 会 EPERM。
+ * 先重试几次，还不行就改名丢到一边——不阻塞学生继续练习。
+ */
+function removeDir(dir) {
+  if (!fs.existsSync(dir)) return
+  try {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 6, retryDelay: 120 })
+    return
+  } catch {
+    const trash = path.join(path.dirname(dir), `__gitbuddy-trash-${Date.now()}`)
+    try {
+      fs.renameSync(dir, trash)
+    } catch {
+      throw new Error(
+        `练习仓库删不掉：${path.basename(dir)} 可能正被编辑器或资源管理器打开着。关掉它再试一次。`,
+      )
     }
-  })()
+    try {
+      fs.rmSync(trash, { recursive: true, force: true, maxRetries: 6, retryDelay: 120 })
+    } catch {
+      // 改名成功就够了，剩下的垃圾下次再说
+    }
+  }
 }
 
 /* ------------------------------------------------------------------ 场景 */
@@ -51,7 +65,10 @@ const SCENARIOS = [
     id: 'four-zones',
     chapter: '第 1 章',
     title: '四层模型',
-    summary: '两个改动等着你搬进暂存区再提交，感受工作区 → 暂存区 → 仓库的移动。',
+    summary: '把两个改动搬进暂存区再提交，走完工作区 → 暂存区 → 仓库这一趟。',
+    background:
+      '你已经改了 src/main.c，还新建了 src/menu.c，但它们现在只躺在「工作区」——Git 还没打算把它们存档。这一关要你把它们一路搬进「本地仓库」，并看清每一步东西停在哪一层。',
+    goal: '理解：改动 → 暂存 → 提交，是三次不同的动作，不是一次。',
     async build(dir) {
       const run = (args) => git.run(args, dir)
       await run(['init', '-b', 'main', '--quiet'])
@@ -69,13 +86,15 @@ const SCENARIOS = [
       {
         id: 'commit',
         title: '完成一次提交',
-        hint: '右边「改动」面板：点「全部暂存」，写一句提交信息，再点「提交」。',
+        why: '提交才是"存档"。你改了文件但不提交，历史里就没有这次改动，别人也看不到。Git 只认提交里的内容。',
+        how: '右边「改动」面板 → 点「全部暂存」→ 在提交信息框写一句（比如"加上菜单模块"）→ 点「提交」。',
         check: (ctx) => ctx.log.length >= 2,
       },
       {
         id: 'both-files',
-        title: '这次提交里要包含 src/main.c 和 src/menu.c',
-        hint: '两个文件都要进同一个提交——这正是「暂存区」的意义。',
+        title: '这次提交里要同时包含 src/main.c 和 src/menu.c',
+        why: '暂存区决定"这一次提交包含什么"。只有进了暂存区的文件才会被打包进提交，没进的会留到下一次。',
+        how: '提交前先看「暂存区」里是不是有两个文件。如果只暂存了一个，把另一个也点「暂存」，再一起提交。',
         check: async (ctx) => {
           const files = await ctx.headFiles()
           return files.some((f) => f.endsWith('main.c')) && files.some((f) => f.endsWith('menu.c'))
@@ -84,7 +103,8 @@ const SCENARIOS = [
       {
         id: 'clean',
         title: '让工作区回到干净状态',
-        hint: '提交之后工作区自然就空了，看左边「工作区」是不是 0。',
+        why: '工作区为 0 意味着"所有改动都已经存进历史了"。这时切分支、拉取代码都不会有顾虑。',
+        how: '看左栏「工作区」那张卡片的数字，应该是 0。',
         check: (ctx) => ctx.status.files.length === 0,
       },
     ],
@@ -94,7 +114,10 @@ const SCENARIOS = [
     id: 'first-commit',
     chapter: '第 2 章',
     title: '第一次提交',
-    summary: '只提交该提交的文件：先单独提交 src/main.c，再提交 notes.txt。',
+    summary: '两个不同的改动，要分成两次提交——一个提交只讲一件事。',
+    background:
+      '这次有两个互不相干的改动：补完 src/main.c 的注释，和记下一条笔记 notes.txt。它们不该混在同一个提交里，否则将来想单独回退其中一个就麻烦了。',
+    goal: '学会"只提交该提交的那部分"，并理解未跟踪文件必须先 add 才会进提交。',
     async build(dir) {
       const run = (args) => git.run(args, dir)
       await run(['init', '-b', 'main', '--quiet'])
@@ -110,20 +133,24 @@ const SCENARIOS = [
     tasks: [
       {
         id: 'edit',
-        title: '把 src/main.c 的 TODO 补完',
-        hint: '用编辑器打开 src/main.c，把 TODO 那行改成一句正经注释，保存。',
-        check: (ctx) => ctx.readFile('src/main.c').indexOf('TODO') === -1 && ctx.readFile('src/main.c').length > 20,
+        title: '把 src/main.c 里的 TODO 补完',
+        why: '提交之前得先有内容。真实的工作流永远是"先改代码，再提交"，不存在"先提交再改"。',
+        how: '用记事本或 VS Code 打开 src/main.c，把 `// TODO: 补完这里的说明` 改成一句正经注释，保存，然后回 GitBuddy 点右上角「刷新」。',
+        check: (ctx) =>
+          ctx.readFile('src/main.c').indexOf('TODO') === -1 && ctx.readFile('src/main.c').length > 20,
       },
       {
         id: 'commit-main',
-        title: '提交 src/main.c 的改动',
-        hint: '先只暂存 src/main.c，再提交。',
+        title: '只提交 src/main.c 的改动',
+        why: '一个提交只讲一件事。这次只讲"补完注释"，把笔记一起带进去，将来回看历史就分不清了。',
+        how: '在「改动」里只把 src/main.c 那一行点「暂存」（**不要**点「全部暂存」），写信息后提交。',
         check: (ctx) => ctx.log.length >= 2,
       },
       {
         id: 'commit-notes',
         title: '把 notes.txt 也提交掉',
-        hint: 'notes.txt 现在是「未跟踪」文件，暂存后提交。',
+        why: 'notes.txt 现在标着 `U`（未跟踪）——Git 完全不认识它，不会自动进提交。这是新手最常见的"我明明提交了，怎么没有"的原因。',
+        how: '点「刷新」，notes.txt 出现在工作区 → 点它右边的「暂存」→ 再提交一次。',
         check: (ctx) => ctx.log.length >= 3 && ctx.status.files.length === 0,
       },
     ],
@@ -133,7 +160,10 @@ const SCENARIOS = [
     id: 'read-history',
     chapter: '第 3 章',
     title: '找出问题提交',
-    summary: '加法函数被改成了减法，从当前文件反查是哪次提交干的，然后修好。',
+    summary: '加法算出来是错的，从当前文件反查是哪次提交改坏的。',
+    background:
+      '这个计算器项目现在算加法总是不对。学生最容易的做法是"把整个文件重写一遍"，但职业做法是：先在代码里定位问题，再从历史里找出是哪次提交引入的。这一关练的就是这条链路。',
+    goal: '学会用「提交详情 + 文件差异」从结果反查原因。',
     async build(dir) {
       const run = (args) => git.run(args, dir)
       await run(['init', '-b', 'main', '--quiet'])
@@ -159,20 +189,23 @@ const SCENARIOS = [
     tasks: [
       {
         id: 'fixed',
-        title: '把加法改对',
-        hint: '打开 src/calc.c，看 add 函数——它现在在算减法。改成 a + b。',
+        title: '把加法函数改对',
+        why: '先定位问题在代码的哪一行，再谈是谁改的。`add` 函数里返回 a - b，这就是 bug 本身。',
+        how: '打开 src/calc.c，找到 `int add(...)` 里的 `return a - b;`，改成 `return a + b;`，保存后回软件点「刷新」。',
         check: (ctx) => /return\s+a\s*\+\s*b\s*;/.test(ctx.readFile('src/calc.c')),
       },
       {
         id: 'committed',
         title: '提交这次修复',
-        hint: '提交说明写清楚：修正加法实现。',
+        why: '修复也要留痕。将来别人问"这个 bug 什么时候修的、为什么这么修"，答案应该能从历史里读出来。',
+        how: '暂存 src/calc.c → 写提交信息"修正加法实现" → 提交。',
         check: (ctx) => ctx.log.length >= 5,
       },
       {
         id: 'clean',
         title: '工作区干净',
-        hint: '提交之后自然就干净了。',
+        why: '干净的工作区意味着"所有改动都已存档"。这是接手下一个任务前的标准状态。',
+        how: '看左栏「工作区」是不是 0。',
         check: (ctx) => ctx.status.files.length === 0,
       },
     ],
@@ -183,6 +216,9 @@ const SCENARIOS = [
     chapter: '第 4 章',
     title: '分支初体验',
     summary: '开一条 feature/login 分支，在上面提交，再切回 main 看它没被影响。',
+    background:
+      '主线正在开发，你临时要做登录功能。如果直接在主线上改，做到一半提交了，主线就带着半成品，别人拉下来就跑不起来。分支就是为了把"未完成的工作"隔离出去。',
+    goal: '理解分支只是一个指针：新建它不复制文件，切过去文件会"变样子"。',
     async build(dir) {
       const run = (args) => git.run(args, dir)
       await run(['init', '-b', 'main', '--quiet'])
@@ -201,19 +237,22 @@ const SCENARIOS = [
       {
         id: 'branch',
         title: '新建分支 feature/login',
-        hint: '左栏「本地分支」右边的 ＋，名字写 feature/login，勾选立即切换。',
+        why: '分支只是一个 41 字节的引用文件，指向某个提交。新建它不复制任何文件，所以"为每件事开一条分支"几乎没有成本。',
+        how: '左栏「本地分支」标题右边的 **＋** → 输入 `feature/login` → 勾选「创建后立即切换」→ 点「创建」。',
         check: (ctx) => ctx.locals.some((b) => b.name === 'feature/login'),
       },
       {
         id: 'commit-on-branch',
         title: '在 feature/login 上提交一次',
-        hint: '随便改个文件（比如新建 src/login.c），暂存后提交。',
+        why: '提交只记在"你当前所在的分支"上。所以动手前先看左栏「当前分支」是不是 feature/login —— 这是新手最容易搞错的一步。',
+        how: '新建 src/login.c（写一行函数就行）→ 回软件点「刷新」→ 暂存 → 提交。',
         check: async (ctx) => (await ctx.aheadOf('feature/login')) >= 1,
       },
       {
         id: 'back',
         title: '切回 main，并让工作区干净',
-        hint: '双击 main 切换回去。注意 src/login.c 会从文件夹里消失——它只在分支上存在。',
+        why: '切回去你会看到 src/login.c 从文件夹里消失了——它属于分支，不属于磁盘。这是"分支是平行时空"最直接的证据。',
+        how: '双击 main。如果提示有未提交的改动，先提交再切。切完看左栏工作区是不是 0。',
         check: (ctx) => ctx.status.branch === 'main' && ctx.status.files.length === 0,
       },
     ],
@@ -223,7 +262,10 @@ const SCENARIOS = [
     id: 'merge-basic',
     chapter: '第 5 章',
     title: '两种合并',
-    summary: '一条分支能快进，一条分支必须三方合并。对比两者的提交图。',
+    summary: '一条分支能快进，一条必须三方合并。对比它们在图上的样子。',
+    background:
+      '两条分支都做完了，要合回主线。但合并有两种：一种是"直接挪指针"，一种是"造一个新提交把两条线缝起来"。什么时候用哪种，取决于主线有没有自己往前走。',
+    goal: '亲眼看到快进合并和三方合并的区别，并能解释原因。',
     async build(dir) {
       const run = (args) => git.run(args, dir)
       await run(['init', '-b', 'main', '--quiet'])
@@ -256,19 +298,22 @@ const SCENARIOS = [
       {
         id: 'merge-ff',
         title: '合并 feature/ff（它会快进）',
-        hint: '悬停 feature/ff 点「合并」。主分支没动过，所以是快进——不会产生合并提交，看图上是不是一条直线。',
+        why: '快进的条件是"当前分支是对方的祖先"——主分支一步都没走，所以只要把指针往前挪，不需要新提交。历史上不会留下"这里合并过"的痕迹。',
+        how: '悬停 feature/ff → 点「合并」→ 弹窗应显示绿色的「可以快进合并」→ 点「合并」。合并后看图上是不是一条直线。',
         check: async (ctx) => ctx.isAncestor('feature/ff', 'main'),
       },
       {
         id: 'merge-three',
         title: '合并 feature/three-way（会产生合并提交）',
-        hint: '这次主线也往前走了，所以必须造一个合并提交——图上会出现弯线。',
+        why: '这条分支分出去之后，主线又往前走了一步。两条线分叉了，Git 必须造一个"两个爸爸"的提交，才能把两段历史缝起来——这就是图上的弯线。',
+        how: '悬停 feature/three-way → 点「合并」→ 提示会变成「会产生一个合并提交」→ 点「合并」。看图上出现弯线、圆点外面套了一圈。',
         check: (ctx) => ctx.mergesOnMain >= 1,
       },
       {
         id: 'clean',
         title: '工作区干净',
-        hint: '合并完成后自动就是干净的。',
+        why: '合并完成后，工作区不应该残留未提交的改动。有残留说明还有文件没处理。',
+        how: '看左栏「工作区」是不是 0。',
         check: (ctx) => ctx.status.files.length === 0,
       },
     ],
@@ -278,7 +323,10 @@ const SCENARIOS = [
     id: 'conflict-basic',
     chapter: '第 6 章',
     title: '解决冲突',
-    summary: '两条分支改了同一行，合并必然冲突。看清楚三方再决定保留谁。',
+    summary: '两条分支改了同一行，合并必然冲突。看清三方，再做裁决。',
+    background:
+      '两个人改了同一个文件的同一处：一个把返回值改成 1，一个改成 2。Git 没有立场判断谁对，只能停下来问人。冲突不是错误，是"需要你拍板"的信号。',
+    goal: '学会用共同祖先判断两边各自改了什么，然后做出决定并完成合并。',
     async build(dir) {
       const run = (args) => git.run(args, dir)
       await run(['init', '-b', 'main', '--quiet'])
@@ -303,20 +351,23 @@ const SCENARIOS = [
       {
         id: 'merged',
         title: '把 conflict/demo 合并进 main（会撞冲突）',
-        hint: '悬停 conflict/demo 点「合并」，预检会告警，点红色「仍然合并」。',
+        why: '合并前 GitBuddy 会先用 merge-tree 做一次"假合并"，所以它能在动手之前就告诉你哪几个文件会冲突——用这个预检，你就不会糊里糊涂掉进冲突状态。',
+        how: '悬停 conflict/demo → 点「合并」→ 弹窗红色警告列出 src/main.c → 点「仍然合并」。',
         check: async (ctx) => ctx.state.merging || (await ctx.mergeEvidence()),
       },
       {
         id: 'resolved',
         title: '解决冲突并完成合并',
-        hint: '右边冲突面板：逐个文件选「用我的 / 用他的 / 两个都要」，全部解决后填说明点「完成合并」。',
+        why: '解决冲突 = 决定最终内容。只看"我的"和"他的"你只能二选一；看了"共同祖先"才知道谁改了哪一行，才可能做出"两个都要"这种正确判断。',
+        how: '右边冲突面板 → 点「共同祖先」看一眼 → 回到「用我的 / 用他的 / 两个都要」选一个 → 填合并说明 → 点「完成合并」。',
         check: async (ctx) =>
           !ctx.state.merging && ctx.mergesOnMain >= 1 && (await ctx.mergeEvidence()),
       },
       {
         id: 'clean',
         title: '工作区干净',
-        hint: '合并提交完成后自动干净。',
+        why: '合并提交完成之后，冲突文件就变成普通文件了，不该再有任何残留标记。',
+        how: '看左栏「工作区」是不是 0。',
         check: (ctx) => ctx.status.files.length === 0,
       },
     ],
@@ -333,33 +384,6 @@ function findScenario(id) {
   const scenario = SCENARIOS.find((item) => item.id === id)
   if (!scenario) throw new Error(`没有这个练习场景：${id}`)
   return scenario
-}
-
-/**
- * 删除练习仓库。
- * Windows 上文件经常被编辑器/资源管理器短暂占用，直接 rm 会 EPERM。
- * 先重试几次，还不行就改名丢到一边——不阻塞学生继续练习。
- */
-function removeDir(dir) {
-  if (!fs.existsSync(dir)) return
-  try {
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 6, retryDelay: 120 })
-    return
-  } catch {
-    const trash = path.join(path.dirname(dir), `__gitbuddy-trash-${Date.now()}`)
-    try {
-      fs.renameSync(dir, trash)
-    } catch {
-      throw new Error(
-        `练习仓库删不掉：${path.basename(dir)} 可能正被编辑器或资源管理器打开着。关掉它再试一次。`,
-      )
-    }
-    try {
-      fs.rmSync(trash, { recursive: true, force: true, maxRetries: 6, retryDelay: 120 })
-    } catch {
-      // 改名成功就够了，剩下的垃圾下次再说
-    }
-  }
 }
 
 async function buildScenario(dir, id) {
@@ -420,7 +444,10 @@ async function checkScenario(dir) {
     },
     async headFiles() {
       const out = await raw(['show', '--name-only', '--format=', 'HEAD'])
-      return out.split('\n').map((line) => line.trim()).filter(Boolean)
+      return out
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)
     },
     readFile(rel) {
       try {
@@ -439,10 +466,23 @@ async function checkScenario(dir) {
     } catch {
       done = false
     }
-    tasks.push({ id: task.id, title: task.title, hint: task.hint, done })
+    tasks.push({
+      id: task.id,
+      title: task.title,
+      why: task.why,
+      how: task.how,
+      done,
+    })
   }
 
-  return { scenarioId: id, chapter: scenario.chapter, title: scenario.title, tasks }
+  return {
+    scenarioId: id,
+    chapter: scenario.chapter,
+    title: scenario.title,
+    background: scenario.background,
+    goal: scenario.goal,
+    tasks,
+  }
 }
 
 function defaultDir(documentsPath) {
