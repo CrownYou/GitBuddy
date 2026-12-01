@@ -790,9 +790,10 @@ async function resolveConflict(dir, file, strategy, options = {}) {
     const hasMarkers = /^<{7}(\s|$)/m.test(content) && /^>{7}(\s|$)/m.test(content)
     if (hasMarkers && !options.force) {
       const error = new Error(
-        '这个文件里还留着冲突标记（<<<<<<< / >>>>>>>）。直接标记会把它们一起提交上去，代码根本跑不了。\n要么在编辑器里把这些标记删掉，要么点「用我的 / 用他的 / 两个都要」让程序生成干净内容。',
+        `「${file}」里还留着冲突标记（<<<<<<< / >>>>>>>）。直接标记会把它们一起提交上去，代码根本跑不了。\n要么在编辑器里把这些标记删掉，要么点「用我的 / 用他的 / 两个都要」让程序生成干净内容。`,
       )
       error.code = 'CONFLICT_MARKERS'
+      error.file = file
       throw error
     }
     await run(['add', '--', file], dir)

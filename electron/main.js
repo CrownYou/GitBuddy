@@ -109,7 +109,18 @@ handle('mergeAnalysis', (dir, branch) => git.mergeAnalysis(dir, branch))
 handle('mergeBranch', (dir, branch, options) => git.mergeBranch(dir, branch, options))
 handle('repoState', (dir) => git.repoState(dir))
 handle('conflictStages', (dir, file) => git.conflictStages(dir, file))
-handle('resolveConflict', (dir, file, strategy, options) => git.resolveConflict(dir, file, strategy, options))
+handle('resolveConflict', async (dir, file, strategy, options) => {
+  try {
+    return await git.resolveConflict(dir, file, strategy, options)
+  } catch (error) {
+    // 「带冲突标记」不是异常，是需要界面提示的正常分支。
+    // 而且错误码跨 IPC 传递会丢，所以这里转成返回值。
+    if (error.code === 'CONFLICT_MARKERS') {
+      return { blocked: 'CONFLICT_MARKERS', file, strategy, message: error.message }
+    }
+    throw error
+  }
+})
 handle('completeMerge', (dir, message) => git.completeMerge(dir, message))
 handle('abortMerge', (dir) => git.abortMerge(dir))
 

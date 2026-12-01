@@ -68,17 +68,15 @@ export function ConflictPanel({ dir, state, onRefresh, onCompleted, onAbort, onE
     setBusy(true)
     api
       .resolveConflict(dir, active, strategy, force)
-      .then(async () => {
+      .then(async (result) => {
+        if (result && result.blocked === 'CONFLICT_MARKERS') {
+          setForceFile(result.file || active)
+          return
+        }
         setForceFile(null)
         await onRefresh()
       })
-      .catch((error) => {
-        if (error?.code === 'CONFLICT_MARKERS') {
-          setForceFile(active)
-        } else {
-          onError(toMessage(error))
-        }
-      })
+      .catch((error) => onError(toMessage(error)))
       .finally(() => setBusy(false))
   }
 
@@ -165,6 +163,15 @@ export function ConflictPanel({ dir, state, onRefresh, onCompleted, onAbort, onE
                 直接标记会把这些标记一起提交上去，代码根本跑不了。建议先删掉它们，或者改用「用我的 / 用他的 / 两个都要」。
               </span>
               <div className="conflict-warn-actions">
+                <button
+                  type="button"
+                  className="ref-btn"
+                  onClick={() => {
+                    void api.revealPath(dir, forceFile)
+                  }}
+                >
+                  打开 {forceFile} 所在位置
+                </button>
                 <button type="button" className="ref-btn" onClick={() => setForceFile(null)}>
                   我去改
                 </button>

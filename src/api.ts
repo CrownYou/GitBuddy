@@ -56,7 +56,7 @@ interface GitBuddyBridge {
     file: string,
     strategy: ConflictStrategy,
     force?: boolean,
-  ): Promise<{ file: string; strategy: string; removed?: boolean }>
+  ): Promise<{ file: string; strategy: string; removed?: boolean; blocked?: string; message?: string }>
   completeMerge(dir: string, message: string): Promise<{ output: string }>
   abortMerge(dir: string): Promise<{ aborted: boolean }>
   pickDirectory(): Promise<string | null>
