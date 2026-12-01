@@ -775,9 +775,26 @@ async function conflictStages(dir, file) {
  *  - theirs : 完全用他那边的版本
  *  - both   : 两个版本都保留（先我的，后他的）
  *  - working: 用户自己在外部编辑过了，直接把当前工作区内容标记为已解决
+ *
+ * 「标记已解决」= git add，它不改文件内容，只把文件从"冲突未解决"变成"已暂存"。
+ * 所以要拦一下：如果文件里还留着 <<<<<<< 标记，add 进去就是把这个烂摊子提交上去了。
  */
-async function resolveConflict(dir, file, strategy) {
+async function resolveConflict(dir, file, strategy, options = {}) {
   if (strategy === 'working') {
+    let content = ''
+    try {
+      content = fs.readFileSync(path.join(dir, file), 'utf8')
+    } catch {
+      content = ''
+    }
+    const hasMarkers = /^<{7}(\s|$)/m.test(content) && /^>{7}(\s|$)/m.test(content)
+    if (hasMarkers && !options.force) {
+      const error = new Error(
+        '这个文件里还留着冲突标记（<<<<<<< / >>>>>>>）。直接标记会把它们一起提交上去，代码根本跑不了。\n要么在编辑器里把这些标记删掉，要么点「用我的 / 用他的 / 两个都要」让程序生成干净内容。',
+      )
+      error.code = 'CONFLICT_MARKERS'
+      throw error
+    }
     await run(['add', '--', file], dir)
     return { file, strategy }
   }

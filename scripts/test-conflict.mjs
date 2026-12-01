@@ -99,6 +99,42 @@ const bothContent = fs.readFileSync(path.join(dst, 'src/main.c'), 'utf8')
 check('两个都要：两边内容都在', bothContent.includes('init();') && bothContent.includes('return 1;'), '')
 check('两个都要：没有残留冲突标记', !bothContent.includes('<<<<<<<'), '')
 
+/* ---------------- 场景 D：带冲突标记时不许直接「标记已解决」 ---------------- */
+makeConflict()
+await git.openRepo(dst)
+await git.mergeBranch(dst, 'conflict/ui', { allowConflicts: true })
+
+let markerError = ''
+try {
+  await git.resolveConflict(dst, 'src/main.c', 'working')
+} catch (error) {
+  markerError = error.code || ''
+}
+check('带冲突标记时被拦下', markerError === 'CONFLICT_MARKERS', markerError)
+
+await git.resolveConflict(dst, 'src/main.c', 'working', { force: true })
+state = await git.repoState(dst)
+check('强制标记后冲突消失', state.conflicted.length === 0, JSON.stringify(state.conflicted))
+
+/* 自己改干净了再标记，应该直接通过 */
+makeConflict()
+await git.openRepo(dst)
+await git.mergeBranch(dst, 'conflict/ui', { allowConflicts: true })
+fs.writeFileSync(
+  path.join(dst, 'src/main.c'),
+  'int main(void) {\n    init();\n    return 1;\n}\n',
+  'utf8',
+)
+let cleanError = ''
+try {
+  await git.resolveConflict(dst, 'src/main.c', 'working')
+} catch (error) {
+  cleanError = error.code || error.message
+}
+check('手动改干净后可以直接标记', cleanError === '', cleanError)
+state = await git.repoState(dst)
+check('干净标记后冲突消失', state.conflicted.length === 0, '')
+
 lines.push('')
 lines.push(failures === 0 ? 'ALL PASSED' : `${failures} FAILED`)
 fs.writeFileSync('.tmp/conflict-report.txt', lines.join('\n'), 'utf8')

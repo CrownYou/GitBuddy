@@ -26,6 +26,8 @@ export function ConflictPanel({ dir, state, onRefresh, onCompleted, onAbort, onE
   const [stages, setStages] = useState<ConflictStages | null>(null)
   const [message, setMessage] = useState(state.defaultMessage || '完成合并')
   const [busy, setBusy] = useState(false)
+  /** 文件里还留着冲突标记时，先问一句 */
+  const [forceFile, setForceFile] = useState<string | null>(null)
 
   useEffect(() => {
     if (state.conflicted.length === 0) {
@@ -61,12 +63,23 @@ export function ConflictPanel({ dir, state, onRefresh, onCompleted, onAbort, onE
       .finally(() => setBusy(false))
   }
 
-  const resolve = (strategy: ConflictStrategy) => {
+  const resolve = (strategy: ConflictStrategy, force = false) => {
     if (!active) return
-    run(async () => {
-      await api.resolveConflict(dir, active, strategy)
-      await onRefresh()
-    })
+    setBusy(true)
+    api
+      .resolveConflict(dir, active, strategy, force)
+      .then(async () => {
+        setForceFile(null)
+        await onRefresh()
+      })
+      .catch((error) => {
+        if (error?.code === 'CONFLICT_MARKERS') {
+          setForceFile(active)
+        } else {
+          onError(toMessage(error))
+        }
+      })
+      .finally(() => setBusy(false))
   }
 
   const commitMerge = () => {
@@ -140,8 +153,27 @@ export function ConflictPanel({ dir, state, onRefresh, onCompleted, onAbort, onE
           <p className="conflict-hint">
             <strong>用我的</strong>= 整个文件采用当前分支的版本；<strong>用他的</strong>= 整个文件采用被合并分支的版本；
             <strong>两个都要</strong>= 两份内容原样拼在一起（只有"两边各加了一段互不相干的东西"时才合适，同一个函数拼两次会坏）。
-            三种都不满意，就用编辑器改完，再点<strong>标记已解决</strong>。
+            <br />
+            <strong>标记已解决</strong>= <code>git add</code>：不改内容，只告诉 Git"这个文件我处理好了"。你在编辑器里改完再用它；
+            全部文件标完后，还要点下面的<strong>完成合并</strong>才会真正产生合并提交。
           </p>
+
+          {forceFile && (
+            <div className="conflict-warn">
+              <span>
+                <strong>{forceFile}</strong> 里还留着 <code>&lt;&lt;&lt;&lt;&lt;&lt;&lt;</code> 冲突标记。
+                直接标记会把这些标记一起提交上去，代码根本跑不了。建议先删掉它们，或者改用「用我的 / 用他的 / 两个都要」。
+              </span>
+              <div className="conflict-warn-actions">
+                <button type="button" className="ref-btn" onClick={() => setForceFile(null)}>
+                  我去改
+                </button>
+                <button type="button" className="ref-btn danger" onClick={() => resolve('working', true)}>
+                  仍然标记
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="conflict-views">
             {(Object.keys(VIEW_LABEL) as View[]).map((key) => (

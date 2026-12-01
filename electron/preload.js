@@ -40,7 +40,7 @@ contextBridge.exposeInMainWorld('gitbuddy', {
   mergeBranch: (dir, branch, options) => invoke('mergeBranch', dir, branch, options),
   repoState: (dir) => invoke('repoState', dir),
   conflictStages: (dir, file) => invoke('conflictStages', dir, file),
-  resolveConflict: (dir, file, strategy) => invoke('resolveConflict', dir, file, strategy),
+  resolveConflict: (dir, file, strategy, force) => invoke('resolveConflict', dir, file, strategy, { force }),
   completeMerge: (dir, message) => invoke('completeMerge', dir, message),
   abortMerge: (dir) => invoke('abortMerge', dir),
   pickDirectory: () => invoke('pickDirectory'),

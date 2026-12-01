@@ -55,6 +55,7 @@ interface GitBuddyBridge {
     dir: string,
     file: string,
     strategy: ConflictStrategy,
+    force?: boolean,
   ): Promise<{ file: string; strategy: string; removed?: boolean }>
   completeMerge(dir: string, message: string): Promise<{ output: string }>
   abortMerge(dir: string): Promise<{ aborted: boolean }>
@@ -137,8 +138,8 @@ export const api = {
     needBridge().mergeBranch(dir, branch, options),
   repoState: (dir: string) => needBridge().repoState(dir),
   conflictStages: (dir: string, file: string) => needBridge().conflictStages(dir, file),
-  resolveConflict: (dir: string, file: string, strategy: ConflictStrategy) =>
-    needBridge().resolveConflict(dir, file, strategy),
+  resolveConflict: (dir: string, file: string, strategy: ConflictStrategy, force?: boolean) =>
+    needBridge().resolveConflict(dir, file, strategy, force),
   completeMerge: (dir: string, message: string) => needBridge().completeMerge(dir, message),
   abortMerge: (dir: string) => needBridge().abortMerge(dir),
   pickDirectory: () => needBridge().pickDirectory(),

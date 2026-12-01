@@ -109,7 +109,7 @@ handle('mergeAnalysis', (dir, branch) => git.mergeAnalysis(dir, branch))
 handle('mergeBranch', (dir, branch, options) => git.mergeBranch(dir, branch, options))
 handle('repoState', (dir) => git.repoState(dir))
 handle('conflictStages', (dir, file) => git.conflictStages(dir, file))
-handle('resolveConflict', (dir, file, strategy) => git.resolveConflict(dir, file, strategy))
+handle('resolveConflict', (dir, file, strategy, options) => git.resolveConflict(dir, file, strategy, options))
 handle('completeMerge', (dir, message) => git.completeMerge(dir, message))
 handle('abortMerge', (dir) => git.abortMerge(dir))
 
