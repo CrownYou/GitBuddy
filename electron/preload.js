@@ -25,4 +25,10 @@ contextBridge.exposeInMainWorld('gitbuddy', {
   branches: (dir) => invoke('branches', dir),
   commitDetail: (dir, sha) => invoke('commitDetail', dir, sha),
   commitPatch: (dir, sha, file) => invoke('commitPatch', dir, sha, file),
+  stage: (dir, files) => invoke('stage', dir, files),
+  unstage: (dir, files) => invoke('unstage', dir, files),
+  commit: (dir, summary, description) => invoke('commit', dir, summary, description),
+  identity: (dir) => invoke('identity', dir),
+  setIdentity: (dir, name, email) => invoke('setIdentity', dir, name, email),
+  worktreeDiff: (dir, file, mode) => invoke('worktreeDiff', dir, file, mode),
 })

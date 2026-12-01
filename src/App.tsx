@@ -4,9 +4,12 @@ import { layoutGraph } from './graph'
 import { CommitGraph } from './components/CommitGraph'
 import { DetailPanel } from './components/DetailPanel'
 import { Sidebar } from './components/Sidebar'
+import { WorkingPanel } from './components/WorkingPanel'
 import type { Commit, CommitDetail, RepoSnapshot } from './types'
 
 const LAST_REPO_KEY = 'gitbuddy:lastRepo'
+
+type RightTab = 'changes' | 'commit'
 
 export default function App() {
   const [snapshot, setSnapshot] = useState<RepoSnapshot | null>(null)
@@ -15,10 +18,13 @@ export default function App() {
   const [activeFile, setActiveFile] = useState<string | null>(null)
   const [patch, setPatch] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [flash, setFlash] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [tab, setTab] = useState<RightTab>('changes')
   const [gitVersion, setGitVersion] = useState('')
 
   const dir = snapshot?.repo.toplevel ?? null
+  const changedCount = snapshot ? snapshot.status.files.length : 0
 
   useEffect(() => {
     api
@@ -26,6 +32,12 @@ export default function App() {
       .then((env) => setGitVersion(env.gitVersion))
       .catch(() => setGitVersion(''))
   }, [])
+
+  useEffect(() => {
+    if (!flash) return
+    const timer = window.setTimeout(() => setFlash(null), 3200)
+    return () => window.clearTimeout(timer)
+  }, [flash])
 
   const openDir = useCallback(async (target: string) => {
     setBusy(true)
@@ -36,6 +48,7 @@ export default function App() {
       setSelected(snap.log[0] ?? null)
       setActiveFile(null)
       setPatch('')
+      setTab(snap.status.files.length > 0 ? 'changes' : 'commit')
       window.localStorage.setItem(LAST_REPO_KEY, snap.repo.toplevel)
     } catch (err) {
       setError(toMessage(err))
@@ -57,6 +70,33 @@ export default function App() {
   const refresh = useCallback(() => {
     if (dir) void openDir(dir)
   }, [dir, openDir])
+
+  /** 只更新快照，不动用户当前选中的提交 */
+  const refreshSnapshot = useCallback(async () => {
+    if (!dir) return
+    try {
+      const snap = await api.openRepo(dir)
+      setSnapshot(snap)
+      setSelected((prev) =>
+        prev && snap.log.some((commit) => commit.hash === prev.hash) ? prev : (snap.log[0] ?? null),
+      )
+    } catch (err) {
+      setError(toMessage(err))
+    }
+  }, [dir])
+
+  const handleCommitted = useCallback(async () => {
+    if (!dir) return
+    try {
+      const snap = await api.openRepo(dir)
+      setSnapshot(snap)
+      setSelected(snap.log[0] ?? null)
+      setTab('commit')
+      setFlash('提交成功，已经出现在上面的提交图里')
+    } catch (err) {
+      setError(toMessage(err))
+    }
+  }, [dir])
 
   useEffect(() => {
     const start = initialRepo ?? window.localStorage.getItem(LAST_REPO_KEY)
@@ -108,6 +148,11 @@ export default function App() {
   const layout = useMemo(() => layoutGraph(snapshot?.log ?? []), [snapshot])
   const selectedHash = selected?.hash ?? null
 
+  const handleSelectCommit = useCallback((commit: Commit) => {
+    setSelected(commit)
+    setTab('commit')
+  }, [])
+
   return (
     <div className="app">
       <header className="app-header">
@@ -131,9 +176,15 @@ export default function App() {
       </header>
 
       {error && (
-        <button type="button" className="toast-error" onClick={() => setError(null)}>
+        <button type="button" className="toast toast-error" onClick={() => setError(null)}>
           {error}
           <span className="toast-close">点击关闭</span>
+        </button>
+      )}
+
+      {flash && (
+        <button type="button" className="toast toast-ok" onClick={() => setFlash(null)}>
+          {flash}
         </button>
       )}
 
@@ -152,14 +203,46 @@ export default function App() {
                 {snapshot.log.length} 个提交 · 点一个提交看它改了什么 · 圆点是提交，线是父子关系
               </span>
             </div>
-            <CommitGraph layout={layout} selected={selectedHash} onSelect={setSelected} />
+            <CommitGraph layout={layout} selected={selectedHash} onSelect={handleSelectCommit} />
           </section>
-          <DetailPanel
-            detail={detail}
-            activeFile={activeFile}
-            patch={patch}
-            onSelectFile={setActiveFile}
-          />
+
+          <aside className="detail">
+            <div className="panel-tabs">
+              <button
+                type="button"
+                className={`panel-tab${tab === 'changes' ? ' is-active' : ''}`}
+                onClick={() => setTab('changes')}
+              >
+                改动
+                {changedCount > 0 && <em>{changedCount}</em>}
+              </button>
+              <button
+                type="button"
+                className={`panel-tab${tab === 'commit' ? ' is-active' : ''}`}
+                onClick={() => setTab('commit')}
+              >
+                提交详情
+              </button>
+            </div>
+
+            {tab === 'changes' ? (
+              <WorkingPanel
+                dir={snapshot.repo.toplevel}
+                status={snapshot.status}
+                identity={snapshot.identity}
+                onRefresh={refreshSnapshot}
+                onCommitted={handleCommitted}
+                onError={(message) => setError(message)}
+              />
+            ) : (
+              <DetailPanel
+                detail={detail}
+                activeFile={activeFile}
+                patch={patch}
+                onSelectFile={setActiveFile}
+              />
+            )}
+          </aside>
         </main>
       ) : (
         <Welcome busy={busy} onPick={pick} />
@@ -168,7 +251,9 @@ export default function App() {
       <footer className="status-bar">
         <span>{gitVersion ? `Git ${gitVersion}` : 'Git 版本未知'}</span>
         <span>{snapshot ? `${snapshot.log.length} 个提交` : '未打开仓库'}</span>
-        <span className="status-tag">只读模式 · 阶段 1</span>
+        <span className="status-tag">
+          {snapshot && snapshot.identity.ready ? `以 ${snapshot.identity.name} 身份提交` : '阶段 2 · 暂存与提交'}
+        </span>
       </footer>
     </div>
   )

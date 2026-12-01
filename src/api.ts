@@ -2,7 +2,9 @@ import type {
   BranchInfo,
   Commit,
   CommitDetail,
+  DiffMode,
   EnvInfo,
+  Identity,
   RepoSnapshot,
   RepoStatus,
 } from './types'
@@ -17,6 +19,12 @@ interface GitBuddyBridge {
   branches(dir: string): Promise<BranchInfo[]>
   commitDetail(dir: string, sha: string): Promise<CommitDetail>
   commitPatch(dir: string, sha: string, file?: string | null): Promise<string>
+  stage(dir: string, files: string[]): Promise<{ staged: number }>
+  unstage(dir: string, files: string[]): Promise<{ unstaged: number }>
+  commit(dir: string, summary: string, description: string): Promise<{ output: string }>
+  identity(dir: string): Promise<Identity>
+  setIdentity(dir: string, name: string, email: string): Promise<Identity>
+  worktreeDiff(dir: string, file: string, mode: DiffMode): Promise<string>
 }
 
 declare global {
@@ -48,4 +56,13 @@ export const api = {
   commitDetail: (dir: string, sha: string) => needBridge().commitDetail(dir, sha),
   commitPatch: (dir: string, sha: string, file?: string | null) =>
     needBridge().commitPatch(dir, sha, file ?? null),
+  stage: (dir: string, files: string[]) => needBridge().stage(dir, files),
+  unstage: (dir: string, files: string[]) => needBridge().unstage(dir, files),
+  commit: (dir: string, summary: string, description: string) =>
+    needBridge().commit(dir, summary, description),
+  identity: (dir: string) => needBridge().identity(dir),
+  setIdentity: (dir: string, name: string, email: string) =>
+    needBridge().setIdentity(dir, name, email),
+  worktreeDiff: (dir: string, file: string, mode: DiffMode) =>
+    needBridge().worktreeDiff(dir, file, mode),
 }

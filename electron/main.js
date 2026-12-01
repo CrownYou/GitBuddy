@@ -92,6 +92,13 @@ handle('branches', (dir) => git.branches(dir))
 handle('commitDetail', (dir, sha) => git.commitDetail(dir, sha))
 handle('commitPatch', (dir, sha, file) => git.commitPatch(dir, sha, file))
 
+handle('stage', (dir, files) => git.stage(dir, files))
+handle('unstage', (dir, files) => git.unstage(dir, files))
+handle('commit', (dir, summary, description) => git.commit(dir, summary, description))
+handle('identity', (dir) => git.identity(dir))
+handle('setIdentity', (dir, name, email) => git.setIdentity(dir, name, email))
+handle('worktreeDiff', (dir, file, mode) => git.worktreeDiff(dir, file, mode))
+
 app.whenReady().then(() => {
   createWindow()
   app.on('activate', () => {

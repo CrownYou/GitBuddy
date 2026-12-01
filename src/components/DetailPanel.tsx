@@ -10,17 +10,13 @@ interface Props {
 
 export function DetailPanel({ detail, activeFile, patch, onSelectFile }: Props) {
   if (!detail) {
-    return (
-      <aside className="detail">
-        <div className="detail-empty">选中左边任意一个提交，这里会显示它改了什么。</div>
-      </aside>
-    )
+    return <div className="detail-empty">选中左边任意一个提交，这里会显示它改了什么。</div>
   }
 
   const [summary, ...rest] = detail.body.split('\n')
 
   return (
-    <aside className="detail">
+    <>
       <header className="detail-head">
         <div className="detail-subject">{summary || '(没有提交说明)'}</div>
         <div className="detail-meta">
@@ -56,6 +52,6 @@ export function DetailPanel({ detail, activeFile, patch, onSelectFile }: Props) 
       <div className="patch-box">
         <DiffView patch={patch} />
       </div>
-    </aside>
+    </>
   )
 }

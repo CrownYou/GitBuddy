@@ -69,12 +69,22 @@ export interface CommitDetail {
   files: CommitFile[]
 }
 
+export interface Identity {
+  name: string
+  email: string
+  ready: boolean
+}
+
 export interface RepoSnapshot {
   repo: RepoInfo
   log: Commit[]
   status: RepoStatus
   branches: BranchInfo[]
+  identity: Identity
 }
+
+/** 查看工作区差异时的三种来源 */
+export type DiffMode = 'worktree' | 'staged' | 'untracked'
 
 export interface EnvInfo {
   gitCommand: string

@@ -11,6 +11,8 @@
 
 const { execFile } = require('node:child_process')
 const path = require('node:path')
+const fs = require('node:fs')
+const os = require('node:os')
 
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
 const SEP = '\x1f'
@@ -328,13 +330,106 @@ async function openRepo(dir) {
   if (!(await isRepo(dir))) {
     throw new Error('这个文件夹不是 Git 仓库（里面没有 .git 目录）。请选择仓库根目录，或者先用「新建练习仓库」创建一个。')
   }
-  const [info, logEntries, statusInfo, refs] = await Promise.all([
+  const [info, logEntries, statusInfo, refs, who] = await Promise.all([
     repoInfo(dir),
     log(dir),
     status(dir),
     branches(dir),
+    identity(dir),
   ])
-  return { repo: info, log: logEntries, status: statusInfo, branches: refs }
+  return { repo: info, log: logEntries, status: statusInfo, branches: refs, identity: who }
+}
+
+/* -------------------------------------------------------------- 写操作 */
+
+async function stage(dir, files) {
+  const list = (files || []).filter(Boolean)
+  if (list.length === 0) return { staged: 0 }
+  await run(['add', '--', ...list], dir)
+  return { staged: list.length }
+}
+
+async function unstage(dir, files) {
+  const list = (files || []).filter(Boolean)
+  if (list.length === 0) return { unstaged: 0 }
+  try {
+    await run(['restore', '--staged', '--', ...list], dir)
+  } catch {
+    // 还没有任何提交（unborn 分支）时没有 HEAD 可以 restore，退回 rm --cached
+    await run(['rm', '--cached', '-r', '--', ...list], dir)
+  }
+  return { unstaged: list.length }
+}
+
+async function commit(dir, summary, description) {
+  const title = (summary || '').trim()
+  if (!title) {
+    const error = new Error('提交信息不能为空。写一句「这次改了什么」，将来回头看才知道。')
+    error.code = 'EMPTY_MESSAGE'
+    throw error
+  }
+  const body = (description || '').trim()
+  const message = body ? `${title}\n\n${body}\n` : `${title}\n`
+
+  const file = path.join(os.tmpdir(), `gitbuddy-commit-${process.pid}-${Date.now()}.txt`)
+  fs.writeFileSync(file, message, 'utf8')
+  try {
+    const { stdout } = await run(['commit', '-F', file], dir)
+    return { output: stdout.trim() }
+  } finally {
+    fs.rmSync(file, { force: true })
+  }
+}
+
+async function identity(dir) {
+  const name = (await tryRun(['config', 'user.name'], dir, '')).trim()
+  const email = (await tryRun(['config', 'user.email'], dir, '')).trim()
+  return { name, email, ready: Boolean(name && email) }
+}
+
+async function setIdentity(dir, name, email) {
+  const cleanName = (name || '').trim()
+  const cleanEmail = (email || '').trim()
+  if (!cleanName || !cleanEmail) throw new Error('名字和邮箱都要填。')
+  await run(['config', '--global', 'user.name', cleanName], dir)
+  await run(['config', '--global', 'user.email', cleanEmail], dir)
+  return identity(dir)
+}
+
+/**
+ * 工作区里的差异。三种情况：
+ *  - worktree：还没暂存的改动        git diff
+ *  - staged：已经暂存的改动          git diff --cached
+ *  - untracked：新文件（Git 不跟踪，没有 diff 可算，自己拼一个 patch）
+ */
+async function worktreeDiff(dir, file, mode) {
+  if (mode === 'untracked') {
+    const full = path.join(dir, file)
+    let content
+    try {
+      content = fs.readFileSync(full, 'utf8')
+    } catch {
+      return '（读不了这个文件，可能是二进制文件或者权限问题）'
+    }
+    if (content.includes('\u0000')) return '（二进制文件，暂不支持预览）'
+    const lines = content.split('\n')
+    if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop()
+    const body = lines.map((line) => `+${line}`).join('\n')
+    return [
+      `new file mode 100644`,
+      `--- /dev/null`,
+      `+++ b/${file}`,
+      `@@ -0,0 +1,${lines.length} @@`,
+      body,
+      '',
+    ].join('\n')
+  }
+
+  const args = ['diff', '--no-color', '--unified=3']
+  if (mode === 'staged') args.push('--cached')
+  args.push('--', file)
+  const { stdout } = await run(args, dir)
+  return stdout
 }
 
 module.exports = {
@@ -347,4 +442,10 @@ module.exports = {
   commitDetail,
   commitPatch,
   openRepo,
+  stage,
+  unstage,
+  commit,
+  identity,
+  setIdentity,
+  worktreeDiff,
 }
