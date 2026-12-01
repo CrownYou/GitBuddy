@@ -39,6 +39,9 @@ pnpm start
 
 > `pnpm-workspace.yaml` 里的 `allowBuilds` 是 pnpm 10+ 的「允许哪些依赖运行安装脚本」白名单。
 > 没有它，Electron 的二进制文件不会被下载，程序启动会报错。
+>
+> pnpm 的全局配置在 `%LOCALAPPDATA%\pnpm\config\config.yaml`（内容是 `storeDir: D:\DevTools\pnpm-store`）。
+> **不要删这个目录**——删了缓存指向会丢失，pnpm 会回落到 `D:\.pnpm-store`，看起来像「缓存搬家失败」。
 
 ## 生成一个练习仓库
 
