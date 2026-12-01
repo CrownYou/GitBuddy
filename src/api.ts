@@ -1,5 +1,6 @@
 import type {
   BranchInfo,
+  CommandEntry,
   Commit,
   CommitDetail,
   ConflictStages,
@@ -76,6 +77,9 @@ interface GitBuddyBridge {
     done: boolean,
   ): Promise<Record<string, boolean>>
   revealPath(dir: string, rel?: string | null): Promise<boolean>
+  gitCommands(): Promise<CommandEntry[]>
+  gitCommandsClear(): Promise<boolean>
+  onGitCommand(callback: (entry: CommandEntry) => void): () => void
   resetTo(dir: string, target: string, mode: 'soft' | 'hard'): Promise<{ target: string; mode: string }>
   revParse(dir: string, ref: string): Promise<string>
 }
@@ -151,6 +155,9 @@ export const api = {
   practiceMark: (dir: string, taskId: string, done: boolean) =>
     needBridge().practiceMark(dir, taskId, done),
   revealPath: (dir: string, rel?: string | null) => needBridge().revealPath(dir, rel ?? null),
+  gitCommands: () => needBridge().gitCommands(),
+  gitCommandsClear: () => needBridge().gitCommandsClear(),
+  onGitCommand: (callback: (entry: CommandEntry) => void) => needBridge().onGitCommand(callback),
   resetTo: (dir: string, target: string, mode: 'soft' | 'hard') =>
     needBridge().resetTo(dir, target, mode),
   revParse: (dir: string, ref: string) => needBridge().revParse(dir, ref),

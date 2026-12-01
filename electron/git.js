@@ -138,11 +138,77 @@ function withHint(message) {
   return hit ? `${text}\n\n💡 ${hit.hint}` : text
 }
 
+let commandHistory = []
+let commandListener = null
+
+/** 这些是内部用来读数据的命令，不该出现在「命令历史」里 */
+const READ_ONLY_COMMANDS = new Set([
+  'rev-parse',
+  'status',
+  'log',
+  'diff',
+  'show',
+  'for-each-ref',
+  'merge-base',
+  'merge-tree',
+  'rev-list',
+  'cat-file',
+  'config',
+  'ls-files',
+  'symbolic-ref',
+  'diff-tree',
+  'describe',
+  'var',
+  'check-ignore',
+])
+
+function recordCommand(args) {
+  const first = String(args[0] || '').toLowerCase()
+  if (READ_ONLY_COMMANDS.has(first)) return null
+
+  const rendered = args
+    .map((arg) => {
+      const text = String(arg)
+      if (text.startsWith('"') && text.endsWith('"')) return text
+      return text.includes(' ') ? `"${text}"` : text
+    })
+    .join(' ')
+
+  const entry = {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    time: Date.now(),
+    cmd: `git ${rendered}`,
+  }
+  commandHistory.push(entry)
+  if (commandHistory.length > 120) commandHistory.shift()
+  if (commandListener) {
+    try {
+      commandListener(entry)
+    } catch {
+      // 渲染进程没了也不影响 git 操作
+    }
+  }
+  return entry
+}
+
+function onCommand(listener) {
+  commandListener = listener
+}
+
+function commands() {
+  return commandHistory.slice()
+}
+
+function clearCommands() {
+  commandHistory = []
+}
+
 /**
  * 跑一条 git 命令，不管成功失败都把结果返回（需要读 stdout 里的失败信息时用）。
  */
 async function runResult(args, cwd, options = {}) {
   const git = await resolveGit()
+  if (!options.quiet) recordCommand(args)
   const configs = (options.configs || []).flatMap(([key, value]) => ['-c', `${key}=${value}`])
   const prefixed = ['-c', 'core.quotepath=false', '-c', 'log.showSignature=false', ...configs, ...args]
   return new Promise((resolve, reject) => {
@@ -636,7 +702,8 @@ async function completeMerge(dir, message) {
     const file = path.join(os.tmpdir(), `gitbuddy-merge-${process.pid}-${Date.now()}.txt`)
     fs.writeFileSync(file, `${title}\n`, 'utf8')
     try {
-      const { stdout } = await run(['commit', '-F', file], dir)
+      const { stdout } = await run(['commit', '-F', file], dir, { quiet: true })
+      recordCommand(['commit', '-m', `"${title}"`])
       return { output: stdout.trim() }
     } finally {
       fs.rmSync(file, { force: true })
@@ -833,7 +900,9 @@ async function commit(dir, summary, description) {
   const file = path.join(os.tmpdir(), `gitbuddy-commit-${process.pid}-${Date.now()}.txt`)
   fs.writeFileSync(file, message, 'utf8')
   try {
-    const { stdout } = await run(['commit', '-F', file], dir)
+    const { stdout } = await run(['commit', '-F', file], dir, { quiet: true })
+    // 记录一条学生看得懂的命令，不显示临时文件路径
+    recordCommand(['commit', '-m', `"${title}"`])
     return { output: stdout.trim() }
   } finally {
     fs.rmSync(file, { force: true })
@@ -928,4 +997,7 @@ module.exports = {
   resetTo,
   mergeEvidence,
   run,
+  onCommand,
+  commands,
+  clearCommands,
 }

@@ -63,6 +63,17 @@ try {
 }
 check('空提交信息被拦下', emptyMessageError === 'EMPTY_MESSAGE', emptyMessageError)
 
+/* 命令历史：只记写操作，且要能读懂 */
+const cmds = git.commands().map((entry) => entry.cmd)
+check('命令历史记录了 add', cmds.some((cmd) => cmd.startsWith('git add')), cmds.slice(-2).join(' | '))
+check('命令历史记录了 commit 且消息带引号', cmds.some((cmd) => /^git commit -m "/.test(cmd)), '')
+check(
+  '命令历史没有混入内部查询命令',
+  !cmds.some((cmd) => /^git (rev-parse|status|log|diff --|for-each-ref)/.test(cmd)),
+  '',
+)
+check('命令历史不包含临时文件路径', !cmds.some((cmd) => cmd.includes('gitbuddy-commit-')), '')
+
 lines.push('')
 lines.push(failures === 0 ? 'ALL PASSED' : `${failures} FAILED`)
 fs.writeFileSync('.tmp/stage2-report.txt', lines.join('\n'), 'utf8')

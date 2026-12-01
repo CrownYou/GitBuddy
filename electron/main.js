@@ -174,6 +174,14 @@ handle('practiceBuild', async (id) => {
 handle('practiceCheck', (dir) => practice.checkScenario(dir))
 handle('practiceMark', (dir, taskId, done) => practice.markTask(dir, taskId, done))
 
+/* ------------------------------------------------------------ 命令历史 */
+
+handle('gitCommands', () => git.commands())
+handle('gitCommandsClear', () => {
+  git.clearCommands()
+  return true
+})
+
 /** 在资源管理器里打开仓库目录；给了文件就定位到那个文件 */
 handle('revealPath', async (dir, rel) => {
   const target = rel ? path.join(dir, rel) : dir
@@ -198,6 +206,12 @@ handle('resetTo', (dir, target, mode) => git.resetTo(dir, target, mode))
 handle('revParse', (dir, ref) => git.revParse(dir, ref))
 
 app.whenReady().then(() => {
+  // 每条写操作都推给界面，让学生实时看到对应的命令行
+  git.onCommand((entry) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('git-command', entry)
+    }
+  })
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, initialRepo } from './api'
 import { layoutGraph } from './graph'
 import { CommitGraph } from './components/CommitGraph'
+import { CommandLog } from './components/CommandLog'
 import { ConflictPanel } from './components/ConflictPanel'
 import { DetailPanel } from './components/DetailPanel'
 import { Dialog } from './components/Dialog'
@@ -10,6 +11,7 @@ import { PracticeTasks } from './components/PracticeTasks'
 import { Sidebar } from './components/Sidebar'
 import { WorkingPanel } from './components/WorkingPanel'
 import type {
+  CommandEntry,
   Commit,
   CommitDetail,
   CredentialEntry,
@@ -78,6 +80,7 @@ export default function App() {
   const [practiceScenarios, setPracticeScenarios] = useState<PracticeScenario[]>([])
   const [practiceState, setPracticeState] = useState<PracticeState | null>(null)
   const [practicePath, setPracticePath] = useState('')
+  const [commands, setCommands] = useState<CommandEntry[]>([])
 
   const dir = snapshot?.repo.toplevel ?? null
   const changedCount = snapshot ? snapshot.status.files.length : 0
@@ -88,6 +91,24 @@ export default function App() {
       .env()
       .then((env) => setGitVersion(env.gitVersion))
       .catch(() => setGitVersion(''))
+  }, [])
+
+  // 命令历史：启动时拉一次，之后由主进程推送
+  useEffect(() => {
+    let alive = true
+    api
+      .gitCommands()
+      .then((list) => {
+        if (alive) setCommands(list)
+      })
+      .catch(() => setCommands([]))
+    const off = api.onGitCommand((entry) => {
+      setCommands((prev) => [...prev, entry].slice(-120))
+    })
+    return () => {
+      alive = false
+      off()
+    }
   }, [])
 
   useEffect(() => {
@@ -757,6 +778,7 @@ export default function App() {
                 {snapshot.log.length} 个提交 · 点一个提交看它改了什么 · 圆点是提交，线是父子关系
               </span>
             </div>
+            <CommitGraph layout={layout} selected={selectedHash} onSelect={handleSelectCommit} />
             {practiceState && (
               <PracticeGuide
                 state={practiceState}
@@ -766,7 +788,6 @@ export default function App() {
                 onMark={(taskId, done) => void markTask(taskId, done)}
               />
             )}
-            <CommitGraph layout={layout} selected={selectedHash} onSelect={handleSelectCommit} />
           </section>
 
           <aside className="detail">
@@ -780,7 +801,7 @@ export default function App() {
                 onError={(message) => setError(message)}
               />
             ) : (
-              <>
+              <div className="panel-content">
                 <div className="panel-tabs">
                   <button
                     type="button"
@@ -817,8 +838,16 @@ export default function App() {
                     onSelectFile={setActiveFile}
                   />
                 )}
-              </>
+              </div>
             )}
+
+            <CommandLog
+              entries={commands}
+              onClear={() => {
+                void api.gitCommandsClear()
+                setCommands([])
+              }}
+            />
           </aside>
         </main>
       ) : (

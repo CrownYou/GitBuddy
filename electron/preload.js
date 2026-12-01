@@ -58,6 +58,13 @@ contextBridge.exposeInMainWorld('gitbuddy', {
   practiceCheck: (dir) => invoke('practiceCheck', dir),
   practiceMark: (dir, taskId, done) => invoke('practiceMark', dir, taskId, done),
   revealPath: (dir, rel) => invoke('revealPath', dir, rel),
+  gitCommands: () => invoke('gitCommands'),
+  gitCommandsClear: () => invoke('gitCommandsClear'),
+  onGitCommand: (callback) => {
+    const listener = (_event, entry) => callback(entry)
+    ipcRenderer.on('git-command', listener)
+    return () => ipcRenderer.removeListener('git-command', listener)
+  },
   resetTo: (dir, target, mode) => invoke('resetTo', dir, target, mode),
   revParse: (dir, ref) => invoke('revParse', dir, ref),
 })

@@ -145,6 +145,13 @@ export interface PracticeState {
   tasks: PracticeTask[]
 }
 
+/** 一条实际执行过的 git 命令 */
+export interface CommandEntry {
+  id: string
+  time: number
+  cmd: string
+}
+
 export interface RepoSnapshot {
   repo: RepoInfo
   log: Commit[]
