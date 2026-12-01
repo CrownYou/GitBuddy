@@ -22,6 +22,7 @@ import type {
 } from './types'
 
 const LAST_REPO_KEY = 'gitbuddy:lastRepo'
+const ZOOM_KEY = 'gitbuddy:zoom'
 
 type RightTab = 'changes' | 'commit'
 
@@ -81,6 +82,7 @@ export default function App() {
   const [practiceState, setPracticeState] = useState<PracticeState | null>(null)
   const [practicePath, setPracticePath] = useState('')
   const [commands, setCommands] = useState<CommandEntry[]>([])
+  const [zoom, setZoom] = useState(1)
 
   const dir = snapshot?.repo.toplevel ?? null
   const changedCount = snapshot ? snapshot.status.files.length : 0
@@ -110,6 +112,44 @@ export default function App() {
       off()
     }
   }, [])
+
+  /* -------------------------------------------------------------- 字号 */
+
+  const changeZoom = useCallback(
+    (delta: number) => {
+      const next =
+        delta === 0 ? 1 : Math.min(1.8, Math.max(0.7, Math.round((zoom + delta) * 100) / 100))
+      setZoom(next)
+      api.setZoom(next)
+      window.localStorage.setItem(ZOOM_KEY, String(next))
+    },
+    [zoom],
+  )
+
+  useEffect(() => {
+    const saved = Number(window.localStorage.getItem(ZOOM_KEY) || '1')
+    const initial = Number.isFinite(saved) && saved >= 0.7 && saved <= 1.8 ? saved : 1
+    setZoom(initial)
+    api.setZoom(initial)
+  }, [])
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey)) return
+      if (event.key === '=' || event.key === '+') {
+        event.preventDefault()
+        changeZoom(0.1)
+      } else if (event.key === '-') {
+        event.preventDefault()
+        changeZoom(-0.1)
+      } else if (event.key === '0') {
+        event.preventDefault()
+        changeZoom(0)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [changeZoom])
 
   useEffect(() => {
     if (!flash) return
@@ -1293,6 +1333,19 @@ export default function App() {
       <footer className="status-bar">
         <span>{gitVersion ? `Git ${gitVersion}` : 'Git 版本未知'}</span>
         <span>{snapshot ? `${snapshot.log.length} 个提交` : '未打开仓库'}</span>
+
+        <div className="zoom-box" title="界面缩放（Ctrl + / Ctrl - / Ctrl 0）">
+          <button type="button" onClick={() => changeZoom(-0.1)} aria-label="缩小">
+            −
+          </button>
+          <button type="button" className="zoom-value" onClick={() => changeZoom(0)}>
+            {Math.round(zoom * 100)}%
+          </button>
+          <button type="button" onClick={() => changeZoom(0.1)} aria-label="放大">
+            ＋
+          </button>
+        </div>
+
         <span className="status-tag">
           {snapshot && snapshot.identity.ready
             ? `以 ${snapshot.identity.name} 身份提交 · 当前 ${currentBranch}`

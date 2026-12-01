@@ -146,6 +146,8 @@ button {
 .app-body {
   display: flex;
   min-height: 0;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .status-bar {
@@ -163,10 +165,37 @@ button {
   color: var(--amber);
 }
 
+.zoom-box {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  margin-left: 12px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  overflow: hidden;
+}
+.zoom-box button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1;
+  padding: 3px 7px;
+  cursor: pointer;
+}
+.zoom-box button:hover {
+  background: var(--panel-3);
+  color: var(--text);
+}
+.zoom-box .zoom-value {
+  font-variant-numeric: tabular-nums;
+  min-width: 42px;
+}
+
 /* -------------------------------------------------------------- 左面板 */
 
 .sidebar {
-  width: 296px;
+  width: clamp(230px, 20vw, 296px);
   flex: none;
   background: var(--panel);
   border-right: 1px solid var(--border);
@@ -738,12 +767,16 @@ button {
   padding: 10px 16px 9px;
   border-bottom: 1px solid var(--border-soft);
   flex: none;
+  min-width: 0;
 }
 .center-title {
   font-weight: 650;
   font-size: 13px;
+  flex: none;
 }
 .center-hint {
+  flex: 1;
+  min-width: 0;
   color: var(--muted);
   font-size: 11.5px;
   overflow: hidden;
@@ -793,8 +826,8 @@ button {
 }
 
 .row-subject {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 auto;
+  min-width: 90px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -804,7 +837,8 @@ button {
   gap: 6px;
 }
 .row-author {
-  flex: none;
+  flex: 0 0 120px;
+  min-width: 0;
   color: var(--muted);
   font-size: 11.5px;
   overflow: hidden;
@@ -812,20 +846,36 @@ button {
   white-space: nowrap;
 }
 .row-date {
-  flex: none;
-  width: 88px;
+  flex: 0 0 88px;
   text-align: right;
   color: var(--muted);
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .row-sha {
-  flex: none;
-  width: 62px;
+  flex: 0 0 62px;
   text-align: right;
   color: #5f6d80;
   font-family: Consolas, "Cascadia Mono", monospace;
   font-size: 11px;
+}
+
+/* 窄窗口 / 放大界面时按重要性依次让位：作者 → 哈希 → 日期，保证提交信息永远看得见 */
+@media (max-width: 1280px) {
+  .row-author {
+    display: none;
+  }
+}
+@media (max-width: 1100px) {
+  .row-sha {
+    display: none;
+  }
+}
+@media (max-width: 950px) {
+  .row-date {
+    display: none;
+  }
 }
 
 .badge {
@@ -872,7 +922,7 @@ button {
 /* -------------------------------------------------------------- 右面板 */
 
 .detail {
-  width: 480px;
+  width: clamp(340px, 33vw, 480px);
   flex: none;
   background: var(--panel);
   border-left: 1px solid var(--border);

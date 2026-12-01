@@ -20,6 +20,7 @@ import type {
 
 interface GitBuddyBridge {
   initialRepo: string | null
+  setZoom(factor: number): void
   env(): Promise<EnvInfo>
   pickRepo(): Promise<string | null>
   openRepo(dir: string): Promise<RepoSnapshot>
@@ -104,6 +105,9 @@ export const hasBridge = Boolean(bridge)
 export const initialRepo = bridge?.initialRepo ?? null
 
 export const api = {
+  setZoom: (factor: number) => {
+    bridge?.setZoom(factor)
+  },
   env: () => needBridge().env(),
   pickRepo: () => needBridge().pickRepo(),
   openRepo: (dir: string) => needBridge().openRepo(dir),

@@ -1,6 +1,6 @@
 'use strict'
 
-const { contextBridge, ipcRenderer } = require('electron')
+const { contextBridge, ipcRenderer, webFrame } = require('electron')
 
 const repoArg = process.argv.find((a) => a.startsWith('--gitbuddy-repo='))
 
@@ -17,6 +17,7 @@ const invoke = async (channel, ...args) => {
 
 contextBridge.exposeInMainWorld('gitbuddy', {
   initialRepo: repoArg ? repoArg.slice('--gitbuddy-repo='.length) : null,
+  setZoom: (factor) => webFrame.setZoomFactor(factor),
   env: () => invoke('env'),
   pickRepo: () => invoke('pickRepo'),
   openRepo: (dir) => invoke('openRepo', dir),
