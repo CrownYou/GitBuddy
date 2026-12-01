@@ -250,8 +250,9 @@ const SCENARIOS = [
     title: '分支初体验',
     summary: '开一条 feature/login 分支，在上面提交，再切回 main 看它没被影响。',
     background:
-      '主线正在开发，你临时要做登录功能。如果直接在主线上改，做到一半提交了，主线就带着半成品，别人拉下来就跑不起来。分支就是为了把"未完成的工作"隔离出去。',
-    goal: '理解分支只是一个指针：新建它不复制文件，切过去文件会"变样子"。',
+      '主线正在开发，你临时要做登录功能。如果直接在主线上改，做到一半提交了，主线就带着半成品，别人拉下来就跑不起来。分支就是为了把"未完成的工作"隔离出去：主线永远是能跑的，你的活在自己的线上慢慢做。',
+    goal:
+      '理解分支只是一个指针（新建它不复制文件），并看懂"什么时候图上才会出现分叉"。',
     async build(dir) {
       const run = (args) => git.run(args, dir)
       await run(['init', '-b', 'main', '--quiet'])
@@ -270,7 +271,7 @@ const SCENARIOS = [
       {
         id: 'branch',
         title: '新建分支 feature/login',
-        why: '分支只是一个 41 字节的引用文件，指向某个提交。新建它不复制任何文件，所以"为每件事开一条分支"几乎没有成本。',
+        why: '分支只是一个 41 字节的引用文件，指向某个提交——新建它不复制任何文件，所以"为每件事开一条分支"几乎没有成本。分支的意义正在于此：① 没做完的活放在分支上，主线随时能跑；② 几个人各写各的分支，只在合并时才碰面；③ 实验失败直接删掉分支，主线毫发无损。',
         how: '左栏「本地分支」标题右边的 **＋** → 输入 `feature/login` → 勾选「创建后立即切换」→ 点「创建」。',
         check: (ctx) => ctx.locals.some((b) => b.name === 'feature/login'),
       },
@@ -285,9 +286,19 @@ const SCENARIOS = [
       {
         id: 'back',
         title: '切回 main，并让工作区干净',
-        why: '切回去你会看到 src/login.c 从文件夹里消失了——它属于分支，不属于磁盘。这是"分支是平行时空"最直接的证据。',
+        why: '切回去你会看到 src/login.c 从文件夹里消失了——它属于分支，不属于磁盘。另外注意：**提交图上这时还是一条直线**，这也是对的——main 没有自己的新提交，两条分支的指针只是一前一后，没有真正岔开。',
         how: '双击 main。如果提示有未提交的改动，先提交再切。切完看左栏工作区是不是 0。',
         check: (ctx) => ctx.status.branch === 'main' && ctx.status.files.length === 0,
+      },
+      {
+        id: 'diverge',
+        title: '在 main 上再提交一次，让图上出现分叉',
+        why: '刚才一直是直线，因为只有一条线在往前走。要让"分叉"显形，两条线都得各自迈一步：main 有了自己的新提交之后，它和 feature/login 就会从共同的那个提交处分开，变成两条并行的线——这才是"分支"在图上真正的样子。',
+        how: '确认左栏「当前分支」是 main（不是就双击 main 切回去），打开 README.md 加一行字，回软件「刷新」→ 暂存 → 提交。然后看提交图：两条线从一个点分开。',
+        file: 'README.md',
+        check: async (ctx) =>
+          (await ctx.countRange('main..feature/login')) >= 1 &&
+          (await ctx.countRange('feature/login..main')) >= 1,
       },
     ],
   },
@@ -475,6 +486,9 @@ async function checkScenario(dir) {
     },
     async aheadOf(branch) {
       return Number(await raw(['rev-list', '--count', `main..${branch}`], '0'))
+    },
+    async countRange(range) {
+      return Number(await raw(['rev-list', '--count', range], '0'))
     },
     async headFiles() {
       const out = await raw(['show', '--name-only', '--format=', 'HEAD'])

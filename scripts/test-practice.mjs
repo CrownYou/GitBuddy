@@ -73,11 +73,17 @@ write('src/login.c', 'int login(void) { return 0; }\n')
 await git.stage(dst, ['src/login.c'])
 await git.commit(dst, '实现登录', '')
 state = await practice.checkScenario(dst)
-check('分支：前两项已过，切回未做', doneIds(state).join(',') === 'branch,commit-on-branch', doneIds(state).join(','))
+check('分支：前两项已过，后两项未做', doneIds(state).join(',') === 'branch,commit-on-branch', doneIds(state).join(','))
 
 await git.switchTo(dst, 'main')
 state = await practice.checkScenario(dst)
-check('分支：三项全过', allDone(state), doneIds(state).join(','))
+check('分支：切回 main 后仍是三项（分叉未出现）', doneIds(state).length === 3 && !doneIds(state).includes('diverge'), doneIds(state).join(','))
+
+write('README.md', '# 练习：分支\n\n主干上又加了一行。\n')
+await git.stage(dst, ['README.md'])
+await git.commit(dst, '主干上再提交一次', '')
+state = await practice.checkScenario(dst)
+check('分支：main 有新提交后出现分叉，四项全过', allDone(state), doneIds(state).join(','))
 
 /* 5. 两种合并 */
 await practice.buildScenario(dst, 'merge-basic')
