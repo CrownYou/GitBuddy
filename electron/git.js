@@ -1,0 +1,350 @@
+'use strict'
+
+/**
+ * GitBuddy 的 Git 数据层。
+ *
+ * 设计原则（见 README）：
+ *  - 只调用真实的 git 程序，不自己实现 Git 语义，保证行为和命令行完全一致；
+ *  - 只解析「给程序看的」稳定输出（--porcelain / 自定义 --pretty 格式），不解析人类可读文本；
+ *  - 不做写操作，第一版是只读的（阶段 1）。
+ */
+
+const { execFile } = require('node:child_process')
+const path = require('node:path')
+
+const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
+const SEP = '\x1f'
+const EOL = '\x1e'
+
+const FALLBACK_PATHS = [
+  'C:\\Program Files\\Git\\cmd\\git.exe',
+  'C:\\Program Files (x86)\\Git\\cmd\\git.exe',
+  process.env.LOCALAPPDATA
+    ? path.join(process.env.LOCALAPPDATA, 'Programs', 'Git', 'cmd', 'git.exe')
+    : null,
+].filter(Boolean)
+
+let cachedGit = null
+
+const strictUtf8 = new TextDecoder('utf-8', { fatal: true })
+let gbDecoder = null
+
+/**
+ * Git 对象里的提交信息按字节存。绝大多数仓库是 UTF-8，但中文 Windows 上
+ * 有些老工具会把 GBK 字节直接写进去。先按 UTF-8 严格解码，失败再按 GB18030
+ * 兜底，避免整段中文变成「�」。
+ */
+function decode(buffer) {
+  try {
+    return strictUtf8.decode(buffer)
+  } catch {
+    try {
+      if (!gbDecoder) gbDecoder = new TextDecoder('gb18030')
+      return gbDecoder.decode(buffer)
+    } catch {
+      return buffer.toString('latin1')
+    }
+  }
+}
+
+function probe(candidate) {
+  return new Promise((resolve) => {
+    try {
+      execFile(candidate, ['--version'], { windowsHide: true, timeout: 8000 }, (err, stdout) => {
+        resolve(!err && /git version/i.test(String(stdout)) ? String(stdout).trim() : null)
+      })
+    } catch {
+      resolve(null)
+    }
+  })
+}
+
+async function resolveGit() {
+  if (cachedGit) return cachedGit
+  const candidates = [process.env.GITBUDDY_GIT, 'git', ...FALLBACK_PATHS].filter(Boolean)
+  for (const candidate of candidates) {
+    const version = await probe(candidate)
+    if (version) {
+      cachedGit = { command: candidate, version }
+      return cachedGit
+    }
+  }
+  const error = new Error('这台电脑上没找到 Git。请先安装 Git for Windows（git-scm.com），装完重启 GitBuddy。')
+  error.code = 'NO_GIT'
+  throw error
+}
+
+async function run(args, cwd) {
+  const git = await resolveGit()
+  const prefixed = ['-c', 'core.quotepath=false', '-c', 'log.showSignature=false', ...args]
+  return new Promise((resolve, reject) => {
+    execFile(
+      git.command,
+      prefixed,
+      { cwd, windowsHide: true, maxBuffer: 64 * 1024 * 1024, encoding: 'buffer' },
+      (error, stdout, stderr) => {
+        const out = stdout ? decode(stdout) : ''
+        const errText = stderr ? decode(stderr) : ''
+        if (error) {
+          const e = new Error((errText || error.message || 'git 执行失败').trim())
+          e.stderr = errText
+          e.exitCode = error.code
+          reject(e)
+          return
+        }
+        resolve({ stdout: out, stderr: errText })
+      },
+    )
+  })
+}
+
+async function tryRun(args, cwd, fallback) {
+  try {
+    return (await run(args, cwd)).stdout
+  } catch {
+    return fallback
+  }
+}
+
+/* ------------------------------------------------------------------ 仓库 */
+
+async function isRepo(dir) {
+  try {
+    const { stdout } = await run(['rev-parse', '--is-inside-work-tree'], dir)
+    return stdout.trim() === 'true'
+  } catch {
+    return false
+  }
+}
+
+async function repoInfo(dir) {
+  const toplevel = (await run(['rev-parse', '--show-toplevel'], dir)).stdout.trim()
+  const branch = (await tryRun(['rev-parse', '--abbrev-ref', 'HEAD'], dir, '')).trim()
+  const head = (await tryRun(['rev-parse', '--verify', 'HEAD'], dir, '')).trim()
+  const remoteUrl = (await tryRun(['config', '--get', 'remote.origin.url'], dir, '')).trim()
+  return {
+    toplevel,
+    branch: branch === 'HEAD' ? '' : branch,
+    head,
+    remoteUrl,
+    detached: branch === 'HEAD',
+  }
+}
+
+/* -------------------------------------------------------------------- 历史 */
+
+const LOG_FORMAT = ['%H', '%h', '%P', '%an', '%ae', '%at', '%s', '%D'].join(SEP) + EOL
+
+async function log(dir, limit = 800) {
+  if (limit) {
+    // 调用方按需限制，第一版一次读全（教学仓库都很小）
+  }
+  const stdout = await tryRun(
+    ['log', '--all', '--date-order', '--no-color', `--max-count=${limit}`, `--pretty=format:${LOG_FORMAT}`],
+    dir,
+    '',
+  )
+  const commits = []
+  for (const chunk of stdout.split(EOL)) {
+    const line = chunk.replace(/^\n+/, '')
+    if (!line.trim()) continue
+    const [hash, short, parents, author, email, at, subject, decoration] = line.split(SEP)
+    if (!hash) continue
+    commits.push({
+      hash,
+      short,
+      parents: parents ? parents.split(' ').filter(Boolean) : [],
+      author: author || '',
+      email: email || '',
+      time: Number(at) || 0,
+      subject: subject || '',
+      refs: parseDecoration(decoration || ''),
+    })
+  }
+  return commits
+}
+
+function parseDecoration(decoration) {
+  if (!decoration) return []
+  return decoration
+    .split(', ')
+    .map((ref) => ref.trim())
+    .filter(Boolean)
+    .map((ref) => {
+      if (ref.startsWith('HEAD -> ')) return { name: ref.slice(8), kind: 'head' }
+      if (ref.startsWith('tag: ')) return { name: ref.slice(5), kind: 'tag' }
+      if (ref.startsWith('origin/') || ref.includes('/')) return { name: ref, kind: 'remote' }
+      return { name: ref, kind: 'local' }
+    })
+}
+
+/* -------------------------------------------------------------------- 状态 */
+
+async function status(dir) {
+  const stdout = await tryRun(
+    ['status', '--porcelain=v1', '-z', '--branch', '--untracked-files=all'],
+    dir,
+    '',
+  )
+  const result = {
+    branch: '',
+    upstream: null,
+    ahead: 0,
+    behind: 0,
+    detached: false,
+    unborn: false,
+    files: [],
+  }
+  const parts = stdout.split('\0')
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i]
+    if (!part) continue
+    if (part.startsWith('## ')) {
+      const header = part.slice(3)
+      result.unborn = header.startsWith('No commits yet')
+      if (header.startsWith('HEAD (no branch)')) {
+        result.detached = true
+        continue
+      }
+      const [branchPart, rest] = header.split('...')
+      result.branch = branchPart.replace(/^No commits yet on /, '').trim()
+      if (rest) {
+        result.upstream = rest.split(' [')[0].trim()
+        const ahead = /ahead (\d+)/.exec(rest)
+        const behind = /behind (\d+)/.exec(rest)
+        result.ahead = ahead ? Number(ahead[1]) : 0
+        result.behind = behind ? Number(behind[1]) : 0
+      }
+      continue
+    }
+    const x = part[0]
+    const y = part[1]
+    const filePath = part.slice(3)
+    let origPath
+    if (x === 'R' || x === 'C' || y === 'R' || y === 'C') {
+      origPath = parts[++i]
+    }
+    result.files.push({ x, y, path: filePath, origPath })
+  }
+  return result
+}
+
+/* ------------------------------------------------------------------ 引用 */
+
+async function branches(dir) {
+  const format = [
+    '%(refname)',
+    '%(refname:short)',
+    '%(objectname)',
+    '%(HEAD)',
+    '%(upstream:short)',
+    '%(contents:subject)',
+  ].join(SEP)
+  const stdout = await tryRun(
+    ['for-each-ref', `--format=${format}`, 'refs/heads', 'refs/remotes', 'refs/tags'],
+    dir,
+    '',
+  )
+  const out = []
+  for (const line of stdout.split('\n')) {
+    if (!line.trim()) continue
+    const parts = line.split(SEP)
+    const [full, name, hash, head, upstream] = parts
+    if (!full) continue
+    let kind = 'local'
+    if (full.startsWith('refs/remotes/')) kind = 'remote'
+    else if (full.startsWith('refs/tags/')) kind = 'tag'
+    out.push({
+      name: name || full,
+      full,
+      hash: hash || '',
+      isHead: head === '*',
+      upstream: upstream || '',
+      subject: parts.slice(5).join(SEP).trim(),
+      kind,
+    })
+  }
+  return out
+}
+
+/* ------------------------------------------------------------------ 提交 */
+
+async function commitDetail(dir, sha) {
+  const meta = await run(
+    ['show', '-s', '--no-color', `--format=format:%H${SEP}%h${SEP}%an${SEP}%ae${SEP}%at${SEP}%P${SEP}%B`, sha],
+    dir,
+  )
+  const raw = meta.stdout
+  const parts = raw.split(SEP)
+  const hash = parts[0] || sha
+  const short = parts[1] || sha.slice(0, 7)
+  const author = parts[2] || ''
+  const email = parts[3] || ''
+  const time = Number(parts[4]) || 0
+  const parents = (parts[5] || '').split(' ').filter(Boolean)
+  const body = parts.slice(6).join(SEP).trim()
+
+  const base = parents[0] || EMPTY_TREE
+  const diff = await tryRun(
+    ['diff', '--no-color', '--find-renames', '--name-status', '-z', base, hash],
+    dir,
+    '',
+  )
+
+  return { hash, short, author, email, time, parents, body, files: parseNameStatus(diff) }
+}
+
+function parseNameStatus(raw) {
+  const tokens = raw.split('\0')
+  const files = []
+  for (let i = 0; i < tokens.length; i++) {
+    const status = (tokens[i] || '').trim()
+    if (!status) continue
+    if (status[0] === 'R' || status[0] === 'C') {
+      const origPath = tokens[++i]
+      const filePath = tokens[++i]
+      files.push({ status: status[0], path: filePath, origPath })
+    } else {
+      const filePath = tokens[++i]
+      files.push({ status: status[0], path: filePath })
+    }
+  }
+  return files
+}
+
+async function commitPatch(dir, sha, file) {
+  const parentsOut = await tryRun(['rev-list', '--parents', '-n', '1', sha], dir, '')
+  const parents = parentsOut.trim().split(' ').slice(1).filter(Boolean)
+  const base = parents[0] || EMPTY_TREE
+  const args = ['diff', '--no-color', '--find-renames', '--unified=3', base, sha]
+  if (file) args.push('--', file)
+  const { stdout } = await run(args, dir)
+  return stdout
+}
+
+/* ---------------------------------------------------------------- 打开仓库 */
+
+async function openRepo(dir) {
+  if (!(await isRepo(dir))) {
+    throw new Error('这个文件夹不是 Git 仓库（里面没有 .git 目录）。请选择仓库根目录，或者先用「新建练习仓库」创建一个。')
+  }
+  const [info, logEntries, statusInfo, refs] = await Promise.all([
+    repoInfo(dir),
+    log(dir),
+    status(dir),
+    branches(dir),
+  ])
+  return { repo: info, log: logEntries, status: statusInfo, branches: refs }
+}
+
+module.exports = {
+  resolveGit,
+  isRepo,
+  repoInfo,
+  log,
+  status,
+  branches,
+  commitDetail,
+  commitPatch,
+  openRepo,
+}

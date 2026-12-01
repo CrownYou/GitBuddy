@@ -1,0 +1,69 @@
+# GitBuddy
+
+给大学生用的 Git 图形化学习工具。目标不是「比命令行更快」，而是**让学生看懂 Git 到底发生了什么**。
+
+技术路线：Electron + 直接调用系统已安装的 Git。界面上的每一步都对应一条真实的 `git` 命令，行为和命令行完全一致。
+
+## 现在能做什么（阶段 1：只读）
+
+- 打开任意本地 Git 仓库
+- 把提交历史画成**有分叉、有合并**的图（车道自动分配、颜色区分、分支/远程/标签徽标）
+- 点任意提交，看它改了哪些文件、逐行差异
+- 左栏「三个区」面板：工作区 → 暂存区 → 本地仓库 → 远程仓库，显示每个区的当前数量
+
+**还不会做任何写操作**（不能提交、不能切分支），所以现在开着它不会弄坏你的仓库。
+
+## 跑起来
+
+```bash
+pnpm install     # 首次
+pnpm dev         # 开发模式（Vite + Electron 热更新）
+```
+
+生产模式：
+
+```bash
+pnpm build
+pnpm start
+```
+
+要求：Windows 10/11 x64，已安装 [Git for Windows](https://git-scm.com/download/win)。
+程序会自动在 PATH、`C:\Program Files\Git\cmd\git.exe` 等位置找 Git；找不到会在界面上提示。
+
+## 生成一个练习仓库
+
+```bash
+node scripts/make-demo.mjs
+```
+
+会在 `.tmp/demo-repo` 建一个带两条功能分支、两次合并、一个标签，以及若干未提交改动的小仓库，适合用来试界面。
+
+## 目录结构
+
+```
+electron/
+  main.js       主进程：窗口、菜单、IPC 转发
+  preload.js    contextBridge，只暴露白名单 API
+  git.js        Git 数据层：只调真 git，只解析稳定格式输出
+src/
+  App.tsx       页面骨架与状态
+  graph.ts      提交图的车道分配算法（纯函数，无 React 依赖）
+  components/   CommitGraph（SVG 画线）/ Sidebar（三个区）/ DetailPanel / DiffView
+  api.ts        渲染进程对 window.gitbuddy 的类型化封装
+scripts/
+  dev.mjs       同时拉起 Vite 和 Electron
+  make-demo.mjs 生成练习仓库
+```
+
+## 几个刻意的设计决定
+
+1. **不自己实现 Git**。所有读操作调用真 `git`，只解析 `--porcelain` 这类「给程序看的」稳定输出，不解析人类可读文本，避免 Git 升级就崩。
+2. **渲染进程不碰 Node**。`contextIsolation: true`、`nodeIntegration: false`，能力通过 preload 白名单暴露。
+3. **车道算法是纯函数**。`layoutGraph()` 只吃提交数组、吐坐标，方便单测和后续给「教学动画」复用。
+4. **中文优先**。提交信息、文件名按 UTF-8 读取，并对老仓库的 GBK 编码做兜底（`electron/git.js` 的 `decode`）。
+
+## 下一步
+
+- 阶段 2：本地写操作（暂存、提交、分支、合并、冲突解决）+ 撤销
+- 阶段 3：接入 GitHub / Gitee（克隆、拉取、推送、Token 引导）
+- 阶段 4：教学层（命令对照、练习模式、任务关卡）

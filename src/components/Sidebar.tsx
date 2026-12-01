@@ -1,0 +1,123 @@
+import type { BranchInfo, RepoInfo, RepoStatus } from '../types'
+
+interface Props {
+  repo: RepoInfo
+  status: RepoStatus
+  branches: BranchInfo[]
+  commitCount: number
+}
+
+export function Sidebar({ repo, status, branches, commitCount }: Props) {
+  const untracked = status.files.filter((f) => f.x === '?' || f.y === '?').length
+  const staged = status.files.filter((f) => f.x !== ' ' && f.x !== '?').length
+  const worktree = status.files.filter((f) => f.y !== ' ' && f.y !== '?').length
+
+  const locals = branches.filter((b) => b.kind === 'local')
+  const remotes = branches.filter((b) => b.kind === 'remote')
+  const tags = branches.filter((b) => b.kind === 'tag')
+
+  return (
+    <aside className="sidebar">
+      <section className="side-block">
+        <h2>仓库</h2>
+        <div className="kv">
+          <span>当前分支</span>
+          <strong>{status.detached ? '游离 HEAD' : status.branch || repo.branch || '—'}</strong>
+        </div>
+        <div className="kv">
+          <span>远程</span>
+          <strong title={repo.remoteUrl}>{shortRemote(repo.remoteUrl)}</strong>
+        </div>
+        <div className="kv">
+          <span>提交总数（已载入）</span>
+          <strong>{commitCount}</strong>
+        </div>
+      </section>
+
+      <section className="side-block zones">
+        <h2>三个区</h2>
+        <div className="zone zone-worktree">
+          <div className="zone-title">工作区</div>
+          <div className="zone-count">{worktree + untracked}</div>
+          <div className="zone-sub">
+            {worktree} 个已修改{untracked > 0 ? ` · ${untracked} 个未跟踪` : ''}
+          </div>
+        </div>
+        <div className="zone-arrow">↓ git add</div>
+        <div className="zone zone-stage">
+          <div className="zone-title">暂存区</div>
+          <div className="zone-count">{staged}</div>
+          <div className="zone-sub">准备进入下一次提交</div>
+        </div>
+        <div className="zone-arrow">↓ git commit</div>
+        <div className="zone zone-local">
+          <div className="zone-title">本地仓库</div>
+          <div className="zone-count">{status.ahead > 0 ? `↑${status.ahead}` : '✓'}</div>
+          <div className="zone-sub">
+            {status.upstream ? `相对 ${status.upstream}` : '还没有设置上游分支'}
+          </div>
+        </div>
+        <div className="zone-arrow">↓ git push</div>
+        <div className="zone zone-remote">
+          <div className="zone-title">远程仓库</div>
+          <div className="zone-count">{status.behind > 0 ? `↓${status.behind}` : '—'}</div>
+          <div className="zone-sub">
+            {!status.upstream ? '还没有设置上游分支' : status.behind > 0 ? `还有 ${status.behind} 个提交没拉下来` : 'GitHub / Gitee 上的那份'}
+          </div>
+        </div>
+      </section>
+
+      <section className="side-block">
+        <h2>本地分支 <em>{locals.length}</em></h2>
+        <ul className="ref-list">
+          {locals.length === 0 && <li className="empty">还没有分支</li>}
+          {locals.map((b) => (
+            <li key={b.full} className={b.isHead ? 'is-current' : ''}>
+              <span className="ref-dot" />
+              <span className="ref-name" title={b.name}>{b.name}</span>
+              {b.upstream && <span className="ref-upstream">{b.upstream}</span>}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {remotes.length > 0 && (
+        <section className="side-block">
+          <h2>远程分支 <em>{remotes.length}</em></h2>
+          <ul className="ref-list">
+            {remotes.map((b) => (
+              <li key={b.full}>
+                <span className="ref-dot remote" />
+                <span className="ref-name" title={b.name}>{b.name}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {tags.length > 0 && (
+        <section className="side-block">
+          <h2>标签 <em>{tags.length}</em></h2>
+          <ul className="ref-list">
+            {tags.map((b) => (
+              <li key={b.full}>
+                <span className="ref-dot tag" />
+                <span className="ref-name" title={b.name}>{b.name}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </aside>
+  )
+}
+
+function shortRemote(url: string): string {
+  if (!url) return '没有配置 origin'
+  const match = /github\.com[:/](.+?)(?:\.git)?$/.exec(url) || /gitee\.com[:/](.+?)(?:\.git)?$/.exec(url)
+  if (match) {
+    const host = url.includes('gitee.com') ? 'gitee' : 'github'
+    return `${host}:${match[1]}`
+  }
+  return url
+}

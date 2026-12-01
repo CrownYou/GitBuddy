@@ -1,0 +1,83 @@
+export interface RefBadge {
+  name: string
+  kind: 'head' | 'local' | 'remote' | 'tag'
+}
+
+export interface Commit {
+  hash: string
+  short: string
+  parents: string[]
+  author: string
+  email: string
+  /** Unix 时间戳（秒） */
+  time: number
+  subject: string
+  refs: RefBadge[]
+}
+
+export interface RepoInfo {
+  toplevel: string
+  branch: string
+  head: string
+  remoteUrl: string
+  detached: boolean
+}
+
+export interface StatusFile {
+  /** 暂存区状态：' ' 表示没有暂存改动，'M' 修改，'A' 新增，'?' 未跟踪 … */
+  x: string
+  /** 工作区状态 */
+  y: string
+  path: string
+  origPath?: string
+}
+
+export interface RepoStatus {
+  branch: string
+  upstream: string | null
+  ahead: number
+  behind: number
+  detached: boolean
+  unborn: boolean
+  files: StatusFile[]
+}
+
+export interface BranchInfo {
+  name: string
+  full: string
+  hash: string
+  isHead: boolean
+  upstream: string
+  subject: string
+  kind: 'local' | 'remote' | 'tag'
+}
+
+export interface CommitFile {
+  status: string
+  path: string
+  origPath?: string
+}
+
+export interface CommitDetail {
+  hash: string
+  short: string
+  author: string
+  email: string
+  time: number
+  parents: string[]
+  body: string
+  files: CommitFile[]
+}
+
+export interface RepoSnapshot {
+  repo: RepoInfo
+  log: Commit[]
+  status: RepoStatus
+  branches: BranchInfo[]
+}
+
+export interface EnvInfo {
+  gitCommand: string
+  gitVersion: string
+  platform: string
+}
