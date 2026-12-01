@@ -69,6 +69,7 @@ interface GitBuddyBridge {
   credentialsSave(host: string, username: string, token: string): Promise<{ host: string }>
   credentialsRemove(host: string): Promise<{ host: string }>
   secretsAvailable(): Promise<boolean>
+  openExternal(url: string): Promise<boolean>
   practiceDir(): Promise<string>
   practiceScenarios(): Promise<PracticeScenario[]>
   practiceBuild(id: string): Promise<{ dir: string; scenarioId: string; snapshot: RepoSnapshot }>
@@ -153,6 +154,7 @@ export const api = {
     needBridge().credentialsSave(host, username, token),
   credentialsRemove: (host: string) => needBridge().credentialsRemove(host),
   secretsAvailable: () => needBridge().secretsAvailable(),
+  openExternal: (url: string) => needBridge().openExternal(url),
   practiceDir: () => needBridge().practiceDir(),
   practiceScenarios: () => needBridge().practiceScenarios(),
   practiceBuild: (id: string) => needBridge().practiceBuild(id),

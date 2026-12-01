@@ -1221,6 +1221,7 @@ export default function App() {
             GitHub 和 Gitee 都不接受账号密码推送，必须用 <strong>Token（访问令牌）</strong>。
             令牌只会用系统加密存在这台电脑上，不会写进仓库。
           </p>
+
           <input
             className="commit-input"
             value={authHost}
@@ -1240,6 +1241,66 @@ export default function App() {
             placeholder="粘贴 Token"
             onChange={(event) => setAuthToken(event.target.value)}
           />
+
+          <details className="token-help" open>
+            <summary>怎么获取令牌？</summary>
+
+            <div className="token-provider">
+              <div className="token-provider-head">
+                <strong>GitHub</strong>
+                <button
+                  type="button"
+                  className="ref-btn"
+                  onClick={() => void api.openExternal('https://github.com/settings/tokens')}
+                >
+                  打开令牌页面
+                </button>
+              </div>
+              <ol>
+                <li>
+                  登录后打开上面的页面：头像 → Settings → Developer settings → Personal access tokens →{' '}
+                  <b>Tokens (classic)</b>
+                </li>
+                <li>
+                  点 <b>Generate new token (classic)</b>，过期时间随便选，勾选 <b>repo</b> 这一项
+                </li>
+                <li>
+                  拉到底点 <b>Generate token</b>，复制 <code>ghp_</code> 开头的那串——
+                  <b>离开页面就再也看不到了</b>
+                </li>
+                <li>
+                  回到这里粘贴，用户名<b>留空</b>，域名填 <code>github.com</code>
+                </li>
+              </ol>
+            </div>
+
+            <div className="token-provider">
+              <div className="token-provider-head">
+                <strong>Gitee</strong>
+                <button
+                  type="button"
+                  className="ref-btn"
+                  onClick={() => void api.openExternal('https://gitee.com/profile/personal_access_tokens')}
+                >
+                  打开令牌页面
+                </button>
+              </div>
+              <ol>
+                <li>登录 gitee.com，打开上面的页面：设置 → 私人令牌</li>
+                <li>
+                  点 <b>生成新令牌</b>，勾选 <b>projects</b>
+                </li>
+                <li>提交后复制那串字符（同样只显示一次）</li>
+                <li>
+                  回到这里粘贴，用户名<b>必须填</b>（你的 Gitee 登录名），域名填 <code>gitee.com</code>
+                </li>
+              </ol>
+            </div>
+
+            <p className="token-note">
+              令牌等于密码：别发群里、别写进代码。如果泄露了，回上面同一个页面把它删掉即可。
+            </p>
+          </details>
 
           {credentials.length > 0 && (
             <div className="cred-list">

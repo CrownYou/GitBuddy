@@ -170,6 +170,23 @@ handle('credentialsSave', (host, username, token) => secrets.save(host, username
 handle('credentialsRemove', (host) => secrets.remove(host))
 handle('secretsAvailable', () => secrets.encryptionAvailable())
 
+/** 只允许打开这几个域名的页面，避免被当成任意链接跳板 */
+const TRUSTED_HOSTS = new Set(['github.com', 'gitee.com', 'docs.github.com', 'help.gitee.com'])
+
+handle('openExternal', async (url) => {
+  let parsed
+  try {
+    parsed = new URL(url)
+  } catch {
+    throw new Error('链接格式不对')
+  }
+  if (parsed.protocol !== 'https:' || !TRUSTED_HOSTS.has(parsed.hostname)) {
+    throw new Error('这个地址不在允许打开的范围内')
+  }
+  await shell.openExternal(url)
+  return true
+})
+
 /* ---------------------------------------------------------------- 练习 */
 
 handle('practiceDir', () => practice.defaultDir(app.getPath('documents')))
