@@ -44,6 +44,7 @@ contextBridge.exposeInMainWorld('gitbuddy', {
   completeMerge: (dir, message) => invoke('completeMerge', dir, message),
   abortMerge: (dir) => invoke('abortMerge', dir),
   pickDirectory: () => invoke('pickDirectory'),
+  pathExists: (target) => invoke('pathExists', target),
   remoteInfo: (dir) => invoke('remoteInfo', dir),
   cloneRepo: (url, target) => invoke('cloneRepo', url, target),
   fetchRemote: (dir) => invoke('fetchRemote', dir),

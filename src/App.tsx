@@ -23,6 +23,38 @@ import type {
 
 const LAST_REPO_KEY = 'gitbuddy:lastRepo'
 const ZOOM_KEY = 'gitbuddy:zoom'
+const RECENT_KEY = 'gitbuddy:recent'
+
+interface RecentRepo {
+  path: string
+  name: string
+  openedAt: number
+}
+
+function readRecent(): RecentRepo[] {
+  try {
+    const raw = window.localStorage.getItem(RECENT_KEY)
+    const list = raw ? JSON.parse(raw) : []
+    return Array.isArray(list) ? list.filter((item) => item && item.path) : []
+  } catch {
+    return []
+  }
+}
+
+function baseName(target: string): string {
+  const parts = target.split(/[\\/]/).filter(Boolean)
+  return parts[parts.length - 1] || target
+}
+
+function relativeTime(time: number): string {
+  const diff = Date.now() - time
+  const minute = 60 * 1000
+  if (diff < minute) return '刚刚'
+  if (diff < 60 * minute) return `${Math.floor(diff / minute)} 分钟前`
+  if (diff < 24 * 60 * minute) return `${Math.floor(diff / (60 * minute))} 小时前`
+  if (diff < 30 * 24 * 60 * minute) return `${Math.floor(diff / (24 * 60 * minute))} 天前`
+  return new Date(time).toLocaleDateString('zh-CN')
+}
 
 type RightTab = 'changes' | 'commit'
 
@@ -45,6 +77,7 @@ type BranchDialog =
   | { kind: 'practice' }
   | { kind: 'undo' }
   | { kind: 'undo-merge' }
+  | { kind: 'open-repo' }
   | null
 
 export default function App() {
@@ -79,6 +112,8 @@ export default function App() {
   const [credentials, setCredentials] = useState<CredentialEntry[]>([])
   const [credHint, setCredHint] = useState<string | null>(null)
   const authTokenRef = useRef<HTMLInputElement | null>(null)
+  const [recentRepos, setRecentRepos] = useState<RecentRepo[]>(() => readRecent())
+  const [missingRepos, setMissingRepos] = useState<string[]>([])
 
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([])
   const [practiceScenarios, setPracticeScenarios] = useState<PracticeScenario[]>([])
@@ -208,6 +243,17 @@ export default function App() {
       setPatch('')
       setTab(snap.status.files.length > 0 ? 'changes' : 'commit')
       window.localStorage.setItem(LAST_REPO_KEY, snap.repo.toplevel)
+      // 记进"最近打开"：同一个路径只留一条，最新的排最前
+      const entry: RecentRepo = {
+        path: snap.repo.toplevel,
+        name: baseName(snap.repo.toplevel),
+        openedAt: Date.now(),
+      }
+      setRecentRepos((prev) => {
+        const next = [entry, ...prev.filter((item) => item.path !== entry.path)].slice(0, 12)
+        window.localStorage.setItem(RECENT_KEY, JSON.stringify(next))
+        return next
+      })
     } catch (err) {
       setError(toMessage(err))
       setSnapshot(null)
@@ -224,6 +270,40 @@ export default function App() {
       setError(toMessage(err))
     }
   }, [openDir])
+
+  /** 点「打开仓库」：有历史就先列出来，没有才直接弹系统选择器 */
+  const openRepo = useCallback(() => {
+    if (recentRepos.length === 0) {
+      void pick()
+      return
+    }
+    setDialog({ kind: 'open-repo' })
+  }, [recentRepos, pick])
+
+  const forgetRecent = useCallback((target: string) => {
+    setRecentRepos((prev) => {
+      const next = prev.filter((item) => item.path !== target)
+      window.localStorage.setItem(RECENT_KEY, JSON.stringify(next))
+      return next
+    })
+  }, [])
+
+  // 打开"最近仓库"弹窗时，先看看哪些文件夹已经不存在了
+  useEffect(() => {
+    if (dialog?.kind !== 'open-repo') return
+    let alive = true
+    Promise.all(recentRepos.map((item) => api.pathExists(item.path).catch(() => false)))
+      .then((results) => {
+        if (!alive) return
+        setMissingRepos(recentRepos.filter((_, index) => !results[index]).map((item) => item.path))
+      })
+      .catch(() => {
+        if (alive) setMissingRepos([])
+      })
+    return () => {
+      alive = false
+    }
+  }, [dialog, recentRepos])
 
   const refresh = useCallback(() => {
     if (dir) void openDir(dir)
@@ -823,7 +903,7 @@ export default function App() {
           >
             克隆
           </button>
-          <button type="button" className="btn btn-primary" onClick={pick} disabled={busy}>
+          <button type="button" className="btn btn-primary" onClick={openRepo} disabled={busy}>
             打开仓库
           </button>
         </div>
@@ -953,7 +1033,7 @@ export default function App() {
           </aside>
         </main>
       ) : (
-        <Welcome busy={busy} onPick={pick} />
+        <Welcome busy={busy} onPick={openRepo} />
       )}
 
       {dialog?.kind === 'create' && (
@@ -1152,6 +1232,68 @@ export default function App() {
             会执行 <code>git merge --abort</code>，把所有文件恢复到合并之前的样子。
             你刚才在冲突里做的选择和手动改动都会丢掉。
           </p>
+        </Dialog>
+      )}
+
+      {dialog?.kind === 'open-repo' && (
+        <Dialog
+          title="打开仓库"
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <button type="button" className="btn" onClick={() => setDialog(null)}>
+                取消
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  setDialog(null)
+                  void pick()
+                }}
+              >
+                浏览文件夹…
+              </button>
+            </>
+          }
+        >
+          <p className="modal-tip">最近打开过的仓库，点一行直接进去。</p>
+
+          <div className="recent-list">
+            {recentRepos.length === 0 && <div className="empty">还没有打开过仓库</div>}
+            {recentRepos.map((item) => {
+              const missing = missingRepos.includes(item.path)
+              return (
+                <div key={item.path} className={`recent-row${missing ? ' is-missing' : ''}`}>
+                  <button
+                    type="button"
+                    className="recent-main"
+                    disabled={missing || busy}
+                    onClick={() => {
+                      setDialog(null)
+                      void openDir(item.path)
+                    }}
+                  >
+                    <span className="recent-name">{item.name}</span>
+                    <span className="recent-time">
+                      {missing ? '文件夹已不存在' : relativeTime(item.openedAt)}
+                    </span>
+                    <span className="recent-path" title={item.path}>
+                      {item.path}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="ref-btn"
+                    title="从列表里移除（不会删文件）"
+                    onClick={() => forgetRecent(item.path)}
+                  >
+                    移除
+                  </button>
+                </div>
+              )
+            })}
+          </div>
         </Dialog>
       )}
 

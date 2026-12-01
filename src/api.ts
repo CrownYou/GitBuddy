@@ -60,6 +60,7 @@ interface GitBuddyBridge {
   completeMerge(dir: string, message: string): Promise<{ output: string }>
   abortMerge(dir: string): Promise<{ aborted: boolean }>
   pickDirectory(): Promise<string | null>
+  pathExists(target: string): Promise<boolean>
   remoteInfo(dir: string): Promise<RemoteInfo>
   cloneRepo(url: string, target: string): Promise<RepoSnapshot>
   fetchRemote(dir: string): Promise<RemoteInfo>
@@ -144,6 +145,7 @@ export const api = {
   completeMerge: (dir: string, message: string) => needBridge().completeMerge(dir, message),
   abortMerge: (dir: string) => needBridge().abortMerge(dir),
   pickDirectory: () => needBridge().pickDirectory(),
+  pathExists: (target: string) => needBridge().pathExists(target),
   remoteInfo: (dir: string) => needBridge().remoteInfo(dir),
   cloneRepo: (url: string, target: string) => needBridge().cloneRepo(url, target),
   fetchRemote: (dir: string) => needBridge().fetchRemote(dir),

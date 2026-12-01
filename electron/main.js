@@ -146,6 +146,9 @@ handle('pickDirectory', async () => {
   return result.filePaths[0]
 })
 
+/** 最近打开列表里要判断"这个文件夹还在不在" */
+handle('pathExists', (target) => Boolean(target) && fs.existsSync(target))
+
 handle('remoteInfo', (dir) => git.remoteInfo(dir))
 
 handle('cloneRepo', (url, target) => git.cloneRepo(url, target, { auth: buildAuth(git.hostFromUrl(url)) }))
