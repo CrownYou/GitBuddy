@@ -296,18 +296,22 @@ button {
   font-weight: 650;
   color: #cfe0ff;
 }
-.ref-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--purple);
+/* 引用类型的形状标记：颜色只是辅助，形状才是主要区分手段 */
+.ref-mark {
   flex: none;
+  display: block;
 }
-.ref-dot.remote {
-  background: var(--green);
+.ref-mark-head {
+  color: #a8daff;
 }
-.ref-dot.tag {
-  background: var(--amber);
+.ref-mark-local {
+  color: #f0b7d6;
+}
+.ref-mark-remote {
+  color: #9fe3c0;
+}
+.ref-mark-tag {
+  color: #f2d06b;
 }
 .ref-name {
   overflow: hidden;
@@ -435,32 +439,43 @@ button {
 
 .badge {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 10.5px;
-  padding: 1px 6px;
+  padding: 1px 7px;
   border-radius: 4px;
   font-weight: 600;
+  line-height: 1.55;
   border: 1px solid transparent;
-  line-height: 1.5;
+  white-space: nowrap;
 }
+/* 当前分支：实心胶囊 + 实心圆 */
 .badge-head {
-  background: rgba(79, 140, 255, 0.18);
-  color: #8fb6ff;
-  border-color: rgba(79, 140, 255, 0.4);
+  background: rgba(86, 180, 233, 0.22);
+  color: #a8daff;
+  border-color: rgba(86, 180, 233, 0.6);
+  border-radius: 999px;
+  font-weight: 700;
 }
+/* 本地分支：填充圆角方 + 实心方块 */
 .badge-local {
-  background: rgba(163, 113, 247, 0.15);
-  color: #c0a0ff;
-  border-color: rgba(163, 113, 247, 0.35);
+  background: rgba(204, 121, 167, 0.18);
+  color: #f0b7d6;
+  border-color: rgba(204, 121, 167, 0.55);
 }
+/* 远程分支：虚线描边 + 空心菱形 */
 .badge-remote {
-  background: rgba(63, 185, 80, 0.13);
-  color: #7dd68a;
-  border-color: rgba(63, 185, 80, 0.3);
+  background: transparent;
+  color: #9fe3c0;
+  border-color: rgba(0, 158, 115, 0.8);
+  border-style: dashed;
 }
+/* 标签：实线描边 + 实心三角 */
 .badge-tag {
-  background: rgba(210, 153, 34, 0.15);
-  color: #e2b355;
-  border-color: rgba(210, 153, 34, 0.35);
+  background: transparent;
+  color: #f2d06b;
+  border-color: rgba(230, 159, 0, 0.85);
 }
 
 /* -------------------------------------------------------------- 右面板 */

@@ -1,5 +1,6 @@
 import type { Commit } from '../types'
 import { LANE_WIDTH, ROW_HEIGHT, edgePath, laneX, rowY, type GraphLayout } from '../graph'
+import { RefMark } from './RefMark'
 
 interface Props {
   layout: GraphLayout
@@ -37,9 +38,20 @@ export function CommitGraph({ layout, selected, onSelect }: Props) {
                 cy={rowY(i)}
                 r={selected === row.commit.hash ? 5.5 : 4.5}
                 fill={row.color}
-                stroke={row.commit.parents.length > 1 ? '#0e1116' : 'none'}
+                stroke="#0e1116"
                 strokeWidth={2}
               />
+              {row.commit.parents.length > 1 && (
+                <circle
+                  cx={laneX(row.lane)}
+                  cy={rowY(i)}
+                  r={8}
+                  fill="none"
+                  stroke={row.color}
+                  strokeWidth={1.2}
+                  opacity={0.9}
+                />
+              )}
             </g>
           ))}
         </svg>
@@ -59,7 +71,8 @@ export function CommitGraph({ layout, selected, onSelect }: Props) {
                 <span className="row-subject">
                   {commit.refs.map((ref) => (
                     <span key={`${ref.kind}-${ref.name}`} className={`badge badge-${ref.kind}`}>
-                      {ref.kind === 'tag' ? `🏷 ${ref.name}` : ref.name}
+                      <RefMark kind={ref.kind} size={7} />
+                      {ref.name}
                     </span>
                   ))}
                   {commit.subject || '(没有提交说明)'}

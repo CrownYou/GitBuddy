@@ -4,15 +4,18 @@ export const ROW_HEIGHT = 30
 export const LANE_WIDTH = 18
 export const GRAPH_PADDING = 10
 
+// 色盲友好配色（基于 Okabe-Ito 调色板，按深色背景调亮）。
+// 顺序刻意做成「明 → 暗 → 明 → 暗」交替，这样即使完全灰度化，
+// 相邻车道的明度也拉得开，不会糊成一片同样的灰。
 const PALETTE = [
-  '#4f8cff',
-  '#3fb950',
-  '#d29922',
-  '#f85149',
-  '#a371f7',
-  '#39c5cf',
-  '#db6d28',
-  '#e85aad',
+  '#F0E442', // 黄（最亮）
+  '#D55E00', // 朱红（暗）
+  '#56B4E9', // 天蓝（亮）
+  '#009E73', // 蓝绿（暗）
+  '#CC79A7', // 粉紫（中）
+  '#7AA6FF', // 亮蓝（亮）
+  '#E69F00', // 橙（中）
+  '#E8E8E8', // 浅灰（最亮）
 ]
 
 export interface GraphEdge {

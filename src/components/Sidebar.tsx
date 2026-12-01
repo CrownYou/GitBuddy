@@ -1,4 +1,5 @@
 import type { BranchInfo, RepoInfo, RepoStatus } from '../types'
+import { RefMark } from './RefMark'
 
 interface Props {
   repo: RepoInfo
@@ -73,7 +74,7 @@ export function Sidebar({ repo, status, branches, commitCount }: Props) {
           {locals.length === 0 && <li className="empty">还没有分支</li>}
           {locals.map((b) => (
             <li key={b.full} className={b.isHead ? 'is-current' : ''}>
-              <span className="ref-dot" />
+              <RefMark kind={b.isHead ? 'head' : 'local'} />
               <span className="ref-name" title={b.name}>{b.name}</span>
               {b.upstream && <span className="ref-upstream">{b.upstream}</span>}
             </li>
@@ -87,7 +88,7 @@ export function Sidebar({ repo, status, branches, commitCount }: Props) {
           <ul className="ref-list">
             {remotes.map((b) => (
               <li key={b.full}>
-                <span className="ref-dot remote" />
+                <RefMark kind="remote" />
                 <span className="ref-name" title={b.name}>{b.name}</span>
               </li>
             ))}
@@ -101,7 +102,7 @@ export function Sidebar({ repo, status, branches, commitCount }: Props) {
           <ul className="ref-list">
             {tags.map((b) => (
               <li key={b.full}>
-                <span className="ref-dot tag" />
+                <RefMark kind="tag" />
                 <span className="ref-name" title={b.name}>{b.name}</span>
               </li>
             ))}
