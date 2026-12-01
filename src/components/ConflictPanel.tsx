@@ -137,6 +137,12 @@ export function ConflictPanel({ dir, state, onRefresh, onCompleted, onAbort, onE
             </button>
           </div>
 
+          <p className="conflict-hint">
+            <strong>用我的</strong>= 整个文件采用当前分支的版本；<strong>用他的</strong>= 整个文件采用被合并分支的版本；
+            <strong>两个都要</strong>= 两份内容原样拼在一起（只有"两边各加了一段互不相干的东西"时才合适，同一个函数拼两次会坏）。
+            三种都不满意，就用编辑器改完，再点<strong>标记已解决</strong>。
+          </p>
+
           <div className="conflict-views">
             {(Object.keys(VIEW_LABEL) as View[]).map((key) => (
               <button

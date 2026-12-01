@@ -1049,6 +1049,9 @@ button {
   font-size: 11px;
   color: #5f6d80;
 }
+.detail-undo-merge {
+  margin-top: 8px;
+}
 .detail-body {
   margin: 8px 0 0;
   padding: 8px 10px;
@@ -1659,6 +1662,20 @@ button {
 .btn-small {
   padding: 4px 10px;
   font-size: 11.5px;
+}
+
+.conflict-hint {
+  flex: none;
+  margin: 0;
+  padding: 8px 14px;
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border-soft);
+}
+.conflict-hint strong {
+  color: var(--text-dim);
+  font-weight: 600;
 }
 
 .conflict-views {

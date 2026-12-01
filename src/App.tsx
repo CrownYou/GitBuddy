@@ -44,6 +44,7 @@ type BranchDialog =
   | { kind: 'auth' }
   | { kind: 'practice' }
   | { kind: 'undo' }
+  | { kind: 'undo-merge' }
   | null
 
 export default function App() {
@@ -470,8 +471,7 @@ export default function App() {
     }
   }, [dir, pushUndo, reload])
 
-  const handleAbortMerge = useCallback(async () => {
-    if (!dir) return
+  const handleAbortMerge = useCallback(async () => {    if (!dir) return
     setBusy(true)
     try {
       await api.abortMerge(dir)
@@ -484,6 +484,22 @@ export default function App() {
       setBusy(false)
     }
   }, [dir, reload])
+
+  /** 合并完才发现合错了：把 HEAD 退回到合并提交的第一个父提交 */
+  const handleUndoMerge = useCallback(async () => {
+    if (!dir || !detail) return
+    setBusy(true)
+    try {
+      await api.resetTo(dir, `${detail.hash}^`, 'hard')
+      setDialog(null)
+      await reload(true)
+      setFlash('已撤销这次合并，回到合并前的状态')
+    } catch (err) {
+      setError(toMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }, [dir, detail, reload])
 
   /* -------------------------------------------------------------- 远程 */
 
@@ -894,6 +910,8 @@ export default function App() {
                     activeFile={activeFile}
                     patch={patch}
                     onSelectFile={setActiveFile}
+                    isHead={Boolean(detail && snapshot.repo.head === detail.hash)}
+                    onUndoMerge={() => setDialog({ kind: 'undo-merge' })}
                   />
                 )}
               </div>
@@ -1342,6 +1360,37 @@ export default function App() {
           </p>
           <p className="modal-tip">
             这一步会执行 <code>git reset --hard</code>，工作区里没提交的改动会一起丢掉，撤销之后无法再恢复。
+          </p>
+        </Dialog>
+      )}
+
+      {dialog?.kind === 'undo-merge' && detail && (
+        <Dialog
+          title="撤销这次合并"
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <button type="button" className="btn" onClick={() => setDialog(null)}>
+                取消
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                disabled={busy}
+                onClick={() => void handleUndoMerge()}
+              >
+                确认撤销
+              </button>
+            </>
+          }
+        >
+          <p className="modal-tip">
+            会把分支退回到 <code>{detail.short}^</code>（合并前的那个提交），这次合并提交消失，
+            被合并分支上的内容也不再出现在当前分支里。
+          </p>
+          <p className="modal-tip">
+            执行的是 <code>git reset --hard</code>，工作区里没提交的改动会一起丢掉。
+            <strong>如果这次合并已经推送到远程，撤销后要再推一次才能同步</strong>——强推会覆盖别人的提交，团队协作时先确认。
           </p>
         </Dialog>
       )}

@@ -6,9 +6,13 @@ interface Props {
   activeFile: string | null
   patch: string
   onSelectFile: (path: string) => void
+  /** 选中的这个提交是不是当前 HEAD */
+  isHead: boolean
+  /** 撤销这次合并（只在 HEAD 是合并提交时出现） */
+  onUndoMerge: () => void
 }
 
-export function DetailPanel({ detail, activeFile, patch, onSelectFile }: Props) {
+export function DetailPanel({ detail, activeFile, patch, onSelectFile, isHead, onUndoMerge }: Props) {
   if (!detail) {
     return <div className="detail-empty">选中左边任意一个提交，这里会显示它改了什么。</div>
   }
@@ -27,6 +31,11 @@ export function DetailPanel({ detail, activeFile, patch, onSelectFile }: Props) 
           {detail.short}
           {detail.parents.length > 1 ? ' · 合并提交' : ''}
         </div>
+        {isHead && detail.parents.length > 1 && (
+          <button type="button" className="btn btn-small detail-undo-merge" onClick={onUndoMerge}>
+            撤销这次合并（回到合并前）
+          </button>
+        )}
         {rest.join('\n').trim() && <pre className="detail-body">{rest.join('\n').trim()}</pre>}
       </header>
 
@@ -34,7 +43,13 @@ export function DetailPanel({ detail, activeFile, patch, onSelectFile }: Props) 
         <div className="file-list-head">
           改动的文件 <em>{detail.files.length}</em>
         </div>
-        {detail.files.length === 0 && <div className="empty">没有文件改动</div>}
+        {detail.files.length === 0 && (
+          <div className="empty">
+            {detail.parents.length > 1
+              ? '这次合并的结果和第一父提交完全一样（多半是冲突全选了某一侧），所以相对第一父提交没有文件变化。'
+              : '没有文件改动'}
+          </div>
+        )}
         {detail.files.map((file) => (
           <button
             key={`${file.status}-${file.path}`}
