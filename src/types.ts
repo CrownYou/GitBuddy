@@ -150,6 +150,8 @@ export interface CommandEntry {
   id: string
   time: number
   cmd: string
+  /** 中文解释：这条命令和它的参数分别是什么意思 */
+  note: string
 }
 
 export interface RepoSnapshot {

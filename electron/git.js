@@ -178,6 +178,7 @@ function recordCommand(args) {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     time: Date.now(),
     cmd: `git ${rendered}`,
+    note: explainCommand(args),
   }
   commandHistory.push(entry)
   if (commandHistory.length > 120) commandHistory.shift()
@@ -189,6 +190,111 @@ function recordCommand(args) {
     }
   }
   return entry
+}
+
+/** 把参数里的文件名拼成人话 */
+function describeFiles(args) {
+  const files = args.filter((arg) => !String(arg).startsWith('-'))
+  if (files.length === 0) return '所有改动'
+  if (files.length === 1) return files[0]
+  return `${files[0]} 等 ${files.length} 个文件`
+}
+
+/** 取最后一个不是选项的参数，通常是分支名/提交号 */
+function lastOperand(args) {
+  for (let i = args.length - 1; i >= 0; i--) {
+    if (!String(args[i]).startsWith('-')) return String(args[i])
+  }
+  return ''
+}
+
+/**
+ * 给一条命令配一句中文解释——学生不用再去查 `-u`、`--soft` 是什么意思。
+ * 参数格式由我们自己的调用点决定，所以这里可以写得比较确定。
+ */
+function explainCommand(args) {
+  const sub = String(args[0] || '')
+  const rest = args.slice(1)
+
+  switch (sub) {
+    case 'add':
+      return `把 ${describeFiles(rest)} 放进暂存区，下一次提交会包含它`
+
+    case 'commit': {
+      if (rest.includes('--no-edit')) return '完成这次合并提交，提交说明用 Git 默认生成的'
+      const index = rest.indexOf('-m')
+      const message = index >= 0 ? String(rest[index + 1] || '').replace(/^"|"$/g, '') : ''
+      return message
+        ? `把暂存区里的内容存档，说明是「${message}」`
+        : '把暂存区里的内容存档'
+    }
+
+    case 'checkout': {
+      if (rest[0] === '-b') return `新建分支 ${rest[1]} 并切换过去（-b = 建完立刻切）`
+      if (rest[0] === '--ours') return `冲突时，整个文件采用「我的」版本（--ours）`
+      if (rest[0] === '--theirs') return `冲突时，整个文件采用「他的」版本（--theirs）`
+      const target = rest.find((arg) => !String(arg).startsWith('-'))
+      return `切换到 ${target || '目标分支'}，工作区的文件会变成那个分支的样子`
+    }
+
+    case 'switch': {
+      const target = rest.find((arg) => !String(arg).startsWith('-'))
+      return `切换到分支 ${target || ''}`
+    }
+
+    case 'branch': {
+      if (rest.includes('-d') || rest.includes('-D')) {
+        const force = rest.includes('-D')
+        return `删除本地分支 ${lastOperand(rest)}${force ? '（-D：即使有没合并的提交也强删）' : '（有没合并的提交时 Git 会拒绝）'}`
+      }
+      return `新建分支 ${lastOperand(rest)}（只是加一个指针，不复制任何文件）`
+    }
+
+    case 'merge': {
+      const target = lastOperand(rest)
+      const noFf = rest.includes('--no-ff')
+      return `把 ${target} 合并进当前分支${noFf ? '（--no-ff：即使能快进也造一个合并提交）' : ''}`
+    }
+
+    case 'reset': {
+      const mode = rest.find((arg) => arg.startsWith('--')) || '--mixed'
+      const target = lastOperand(rest)
+      if (mode === '--soft') return `把 HEAD 往回挪到 ${target}，提交消失了但改动退回暂存区（内容不丢）`
+      if (mode === '--hard') return `把历史和工作区一起退回到 ${target}，没提交的改动会丢失（--hard）`
+      return `把 HEAD 挪到 ${target}，改动留在工作区`
+    }
+
+    case 'restore':
+      return `把 ${describeFiles(rest)} 从暂存区撤出来（--staged 只动暂存区，改动还在工作区）`
+
+    case 'rm':
+      return `把 ${describeFiles(rest)} 从 Git 的记录里移除（--cached 表示磁盘上的文件还在）`
+
+    case 'push': {
+      if (rest.includes('-u')) {
+        const branch = lastOperand(rest)
+        return `推送当前分支到远程，并把本地 ${branch} 的上游设成 origin/${branch}（-u 只需第一次用）`
+      }
+      return '把本地的新提交推送到远程仓库'
+    }
+
+    case 'pull':
+      return rest.includes('--ff-only')
+        ? '从远程拉取更新，只允许快进（--ff-only：两边都改过就拒绝，不自动造合并提交）'
+        : '从远程拉取并合并更新'
+
+    case 'fetch':
+      return `把远程的最新情况取下来，但不动你的工作区${rest.includes('--prune') ? '；--prune 顺便清掉远程已删除的分支' : ''}`
+
+    case 'clone':
+      return '把远程仓库整个下载到本地，并自动配好 origin'
+
+    case 'init':
+      return '初始化一个新的 Git 仓库'
+
+    default:
+      return ''
+  }
 }
 
 function onCommand(listener) {

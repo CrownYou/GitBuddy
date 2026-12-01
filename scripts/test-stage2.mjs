@@ -74,6 +74,25 @@ check(
 )
 check('命令历史不包含临时文件路径', !cmds.some((cmd) => cmd.includes('gitbuddy-commit-')), '')
 
+/* 每条命令都该有中文解释 */
+const notes = git.commands()
+check('每条命令都带解释', notes.every((entry) => Boolean(entry.note)), '')
+check(
+  'add 的解释提到了暂存区',
+  notes.some((entry) => entry.cmd.startsWith('git add') && entry.note.includes('暂存区')),
+  notes.find((entry) => entry.cmd.startsWith('git add'))?.note,
+)
+check(
+  'commit 的解释带上了提交信息',
+  notes.some((entry) => entry.cmd.startsWith('git commit') && entry.note.includes('测试：从脚本提交')),
+  notes.find((entry) => entry.cmd.startsWith('git commit'))?.note,
+)
+check(
+  'restore 的解释说清楚改动还在',
+  notes.some((entry) => entry.cmd.startsWith('git restore') && entry.note.includes('还在工作区')),
+  notes.find((entry) => entry.cmd.startsWith('git restore'))?.note,
+)
+
 lines.push('')
 lines.push(failures === 0 ? 'ALL PASSED' : `${failures} FAILED`)
 fs.writeFileSync('.tmp/stage2-report.txt', lines.join('\n'), 'utf8')

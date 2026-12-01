@@ -47,7 +47,10 @@ export function CommandLog({ entries, onClear }: Props) {
         {entries.map((entry) => (
           <div key={entry.id} className="cmd-row">
             <span className="cmd-time">{formatTime(entry.time)}</span>
-            <code className="cmd-text">{entry.cmd}</code>
+            <div className="cmd-body">
+              <code className="cmd-text">{entry.cmd}</code>
+              {entry.note && <div className="cmd-note">{entry.note}</div>}
+            </div>
           </div>
         ))}
       </div>

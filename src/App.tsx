@@ -619,6 +619,8 @@ export default function App() {
       try {
         const result = await api.practiceBuild(id)
         setPracticePath(result.dir)
+        // 场景是后台用 git 造出来的，那些命令不该出现在学生的历史里
+        setCommands([])
         await openDir(result.dir)
         await loadPracticeState(result.dir)
         setFlash('练习场景已生成，按右边的任务一步步做')
