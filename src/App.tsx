@@ -3,6 +3,7 @@ import { api, initialRepo } from './api'
 import { layoutGraph } from './graph'
 import { CommitGraph } from './components/CommitGraph'
 import { DetailPanel } from './components/DetailPanel'
+import { Dialog } from './components/Dialog'
 import { Sidebar } from './components/Sidebar'
 import { WorkingPanel } from './components/WorkingPanel'
 import type { Commit, CommitDetail, RepoSnapshot } from './types'
@@ -10,6 +11,12 @@ import type { Commit, CommitDetail, RepoSnapshot } from './types'
 const LAST_REPO_KEY = 'gitbuddy:lastRepo'
 
 type RightTab = 'changes' | 'commit'
+
+type BranchDialog =
+  | { kind: 'create' }
+  | { kind: 'delete'; name: string }
+  | { kind: 'remote'; ref: string }
+  | null
 
 export default function App() {
   const [snapshot, setSnapshot] = useState<RepoSnapshot | null>(null)
@@ -23,8 +30,14 @@ export default function App() {
   const [tab, setTab] = useState<RightTab>('changes')
   const [gitVersion, setGitVersion] = useState('')
 
+  const [dialog, setDialog] = useState<BranchDialog>(null)
+  const [newBranch, setNewBranch] = useState('')
+  const [switchAfterCreate, setSwitchAfterCreate] = useState(true)
+  const [forceDelete, setForceDelete] = useState(false)
+
   const dir = snapshot?.repo.toplevel ?? null
   const changedCount = snapshot ? snapshot.status.files.length : 0
+  const currentBranch = snapshot?.status.branch || snapshot?.repo.branch || 'HEAD'
 
   useEffect(() => {
     api
@@ -38,6 +51,26 @@ export default function App() {
     const timer = window.setTimeout(() => setFlash(null), 3200)
     return () => window.clearTimeout(timer)
   }, [flash])
+
+  const reload = useCallback(
+    async (selectHead = false) => {
+      if (!dir) return null
+      const snap = await api.openRepo(dir)
+      setSnapshot(snap)
+      setSelected((prev) => {
+        if (selectHead) return snap.log[0] ?? null
+        return prev && snap.log.some((commit) => commit.hash === prev.hash)
+          ? prev
+          : (snap.log[0] ?? null)
+      })
+      return snap
+    },
+    [dir],
+  )
+
+  const refreshSnapshot = useCallback(async () => {
+    await reload(false)
+  }, [reload])
 
   const openDir = useCallback(async (target: string) => {
     setBusy(true)
@@ -70,20 +103,6 @@ export default function App() {
   const refresh = useCallback(() => {
     if (dir) void openDir(dir)
   }, [dir, openDir])
-
-  /** 只更新快照，不动用户当前选中的提交 */
-  const refreshSnapshot = useCallback(async () => {
-    if (!dir) return
-    try {
-      const snap = await api.openRepo(dir)
-      setSnapshot(snap)
-      setSelected((prev) =>
-        prev && snap.log.some((commit) => commit.hash === prev.hash) ? prev : (snap.log[0] ?? null),
-      )
-    } catch (err) {
-      setError(toMessage(err))
-    }
-  }, [dir])
 
   const handleCommitted = useCallback(async () => {
     if (!dir) return
@@ -145,6 +164,80 @@ export default function App() {
     }
   }, [dir, selected, activeFile])
 
+  /* ------------------------------------------------------------ 分支操作 */
+
+  const handleSwitchBranch = useCallback(
+    async (name: string) => {
+      if (!dir) return
+      setBusy(true)
+      try {
+        await api.switchBranch(dir, name)
+        await reload(true)
+        setFlash(`已切换到 ${name}`)
+      } catch (err) {
+        setError(toMessage(err))
+      } finally {
+        setBusy(false)
+      }
+    },
+    [dir, reload],
+  )
+
+  const handleCreateBranch = useCallback(async () => {
+    if (!dir) return
+    const name = newBranch.trim()
+    if (!name) return
+    setBusy(true)
+    try {
+      await api.createBranch(dir, name, { switch: switchAfterCreate })
+      setDialog(null)
+      setNewBranch('')
+      await reload(true)
+      setFlash(switchAfterCreate ? `已创建并切换到 ${name}` : `已创建分支 ${name}`)
+    } catch (err) {
+      setError(toMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }, [dir, newBranch, switchAfterCreate, reload])
+
+  const handleDeleteBranch = useCallback(async () => {
+    if (!dir || dialog?.kind !== 'delete') return
+    const name = dialog.name
+    setBusy(true)
+    try {
+      await api.deleteBranch(dir, name, forceDelete)
+      setDialog(null)
+      setForceDelete(false)
+      await reload(true)
+      setFlash(`已删除分支 ${name}`)
+    } catch (err) {
+      setError(toMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }, [dir, dialog, forceDelete, reload])
+
+  const handleCheckoutRemote = useCallback(async () => {
+    if (!dir || dialog?.kind !== 'remote') return
+    const ref = dialog.ref
+    setBusy(true)
+    try {
+      const result = await api.checkoutRemote(dir, ref)
+      setDialog(null)
+      await reload(true)
+      setFlash(
+        result.created
+          ? `已在本地创建 ${result.name}，并跟踪 ${ref}`
+          : `本地已存在 ${result.name}，已切换过去`,
+      )
+    } catch (err) {
+      setError(toMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }, [dir, dialog, reload])
+
   const layout = useMemo(() => layoutGraph(snapshot?.log ?? []), [snapshot])
   const selectedHash = selected?.hash ?? null
 
@@ -195,6 +288,17 @@ export default function App() {
             status={snapshot.status}
             branches={snapshot.branches}
             commitCount={snapshot.log.length}
+            onCreateBranch={() => {
+              setNewBranch('')
+              setSwitchAfterCreate(true)
+              setDialog({ kind: 'create' })
+            }}
+            onSwitchBranch={handleSwitchBranch}
+            onDeleteBranch={(name) => {
+              setForceDelete(false)
+              setDialog({ kind: 'delete', name })
+            }}
+            onCheckoutRemote={(ref) => setDialog({ kind: 'remote', ref })}
           />
           <section className="center">
             <div className="center-head">
@@ -248,11 +352,114 @@ export default function App() {
         <Welcome busy={busy} onPick={pick} />
       )}
 
+      {dialog?.kind === 'create' && (
+        <Dialog
+          title="新建分支"
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <button type="button" className="btn" onClick={() => setDialog(null)}>
+                取消
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={busy || !newBranch.trim()}
+                onClick={handleCreateBranch}
+              >
+                创建
+              </button>
+            </>
+          }
+        >
+          <p className="modal-tip">
+            从当前分支 <code>{currentBranch}</code> 出发新建一条分支，相当于 <code>git branch</code>。
+          </p>
+          <input
+            className="commit-input"
+            autoFocus
+            value={newBranch}
+            placeholder="新分支名，例如 feature/login"
+            onChange={(event) => setNewBranch(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && newBranch.trim() && !busy) void handleCreateBranch()
+            }}
+          />
+          <label className="modal-check">
+            <input
+              type="checkbox"
+              checked={switchAfterCreate}
+              onChange={(event) => setSwitchAfterCreate(event.target.checked)}
+            />
+            创建后立即切换过去（git checkout -b）
+          </label>
+        </Dialog>
+      )}
+
+      {dialog?.kind === 'delete' && (
+        <Dialog
+          title="删除本地分支"
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <button type="button" className="btn" onClick={() => setDialog(null)}>
+                取消
+              </button>
+              <button type="button" className="btn btn-danger" disabled={busy} onClick={handleDeleteBranch}>
+                删除
+              </button>
+            </>
+          }
+        >
+          <p className="modal-tip">
+            要删除的是 <code>{dialog.name}</code>。如果它还有没合并进其它分支的提交，Git 会拒绝删除
+            —— 这是保护机制，不是 bug。
+          </p>
+          <label className="modal-check">
+            <input
+              type="checkbox"
+              checked={forceDelete}
+              onChange={(event) => setForceDelete(event.target.checked)}
+            />
+            强制删除（未合并的提交会永久丢失）
+          </label>
+        </Dialog>
+      )}
+
+      {dialog?.kind === 'remote' && (
+        <Dialog
+          title="检出远程分支"
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <button type="button" className="btn" onClick={() => setDialog(null)}>
+                取消
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={busy}
+                onClick={handleCheckoutRemote}
+              >
+                检出
+              </button>
+            </>
+          }
+        >
+          <p className="modal-tip">
+            把 <code>{dialog.ref}</code> 检出到本地。如果本地还没有同名分支，会新建一个并跟踪它，
+            相当于 <code>git checkout -b ... --track ...</code>。
+          </p>
+        </Dialog>
+      )}
+
       <footer className="status-bar">
         <span>{gitVersion ? `Git ${gitVersion}` : 'Git 版本未知'}</span>
         <span>{snapshot ? `${snapshot.log.length} 个提交` : '未打开仓库'}</span>
         <span className="status-tag">
-          {snapshot && snapshot.identity.ready ? `以 ${snapshot.identity.name} 身份提交` : '阶段 2 · 暂存与提交'}
+          {snapshot && snapshot.identity.ready
+            ? `以 ${snapshot.identity.name} 身份提交 · 当前 ${currentBranch}`
+            : '阶段 2 · 暂存与提交'}
         </span>
       </footer>
     </div>

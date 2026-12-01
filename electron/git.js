@@ -76,6 +76,44 @@ async function resolveGit() {
   throw error
 }
 
+/** 把 git 的英文报错补一句中文解释——学生看不懂 "not fully merged" 这类措辞。 */
+const ERROR_HINTS = [
+  {
+    test: /is not fully merged/i,
+    hint: '这个分支上还有没合并进其它分支的提交。要么先合并，要么勾选「强制删除」。',
+  },
+  {
+    test: /Your local changes to the following files would be overwritten/i,
+    hint: '你有没提交的改动，会和要切换的分支冲突。先提交或撤销这些改动，再切换。',
+  },
+  {
+    test: /already exists/i,
+    hint: '这个名字已经被占用了，换一个分支名。',
+  },
+  {
+    test: /is not a valid branch name|is not a valid object name/i,
+    hint: '分支名不合法：不能有空格、不能以 - 开头、不能出现 ..',
+  },
+  {
+    test: /did not match any file\(s\) known to git/i,
+    hint: 'Git 里没有这个路径或引用。',
+  },
+  {
+    test: /MERGE_HEAD exists|You have not concluded your merge/i,
+    hint: '还有没结束的合并，先把合并做完或中止。',
+  },
+  {
+    test: /Please tell me who you are|unable to auto-detect email address/i,
+    hint: '还没有配置提交身份。在右侧「改动」面板里填上名字和邮箱。',
+  },
+]
+
+function withHint(message) {
+  const text = (message || '').trim()
+  const hit = ERROR_HINTS.find((entry) => entry.test.test(text))
+  return hit ? `${text}\n\n💡 ${hit.hint}` : text
+}
+
 async function run(args, cwd) {
   const git = await resolveGit()
   const prefixed = ['-c', 'core.quotepath=false', '-c', 'log.showSignature=false', ...args]
@@ -88,7 +126,7 @@ async function run(args, cwd) {
         const out = stdout ? decode(stdout) : ''
         const errText = stderr ? decode(stderr) : ''
         if (error) {
-          const e = new Error((errText || error.message || 'git 执行失败').trim())
+          const e = new Error(withHint(errText || error.message || 'git 执行失败'))
           e.stderr = errText
           e.exitCode = error.code
           reject(e)
@@ -324,6 +362,54 @@ async function commitPatch(dir, sha, file) {
   return stdout
 }
 
+/* -------------------------------------------------------------- 分支操作 */
+
+function cleanBranchName(name) {
+  const clean = (name || '').trim()
+  if (!clean) throw new Error('分支名不能为空。')
+  if (/\s/.test(clean)) throw new Error('分支名里不能有空格。试试 user/login 或者 fix-login。')
+  return clean
+}
+
+async function switchTo(dir, name) {
+  await run(['checkout', name], dir)
+  return { name }
+}
+
+async function createBranch(dir, name, options = {}) {
+  const clean = cleanBranchName(name)
+  const args = ['branch', clean]
+  if (options.from) args.push(options.from)
+  await run(args, dir)
+  if (options.switch !== false) await switchTo(dir, clean)
+  return { name: clean, switched: options.switch !== false }
+}
+
+async function deleteBranch(dir, name, force = false) {
+  const clean = cleanBranchName(name)
+  await run(['branch', force ? '-D' : '-d', clean], dir)
+  return { name: clean, forced: Boolean(force) }
+}
+
+/**
+ * 检出远程分支：本地没有同名分支就按远程建一个并建立跟踪，
+ * 已经存在就直接切过去（避免重复建分支报错）。
+ */
+async function checkoutRemote(dir, remoteRef) {
+  const ref = (remoteRef || '').trim()
+  if (!ref) throw new Error('远程分支名为空。')
+  const local = ref.replace(/^[^/]+\//, '')
+  if (!local || local === ref) throw new Error('这看起来不是远程分支名。')
+
+  const existing = (await tryRun(['rev-parse', '--verify', '--quiet', `refs/heads/${local}`], dir, '')).trim()
+  if (existing) {
+    await switchTo(dir, local)
+    return { name: local, created: false }
+  }
+  await run(['checkout', '-b', local, '--track', ref], dir)
+  return { name: local, created: true }
+}
+
 /* ---------------------------------------------------------------- 打开仓库 */
 
 async function openRepo(dir) {
@@ -448,4 +534,8 @@ module.exports = {
   identity,
   setIdentity,
   worktreeDiff,
+  createBranch,
+  deleteBranch,
+  switchTo,
+  checkoutRemote,
 }

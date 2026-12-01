@@ -25,6 +25,14 @@ interface GitBuddyBridge {
   identity(dir: string): Promise<Identity>
   setIdentity(dir: string, name: string, email: string): Promise<Identity>
   worktreeDiff(dir: string, file: string, mode: DiffMode): Promise<string>
+  createBranch(
+    dir: string,
+    name: string,
+    options?: { from?: string; switch?: boolean },
+  ): Promise<{ name: string; switched: boolean }>
+  deleteBranch(dir: string, name: string, force: boolean): Promise<{ name: string; forced: boolean }>
+  switchBranch(dir: string, name: string): Promise<{ name: string }>
+  checkoutRemote(dir: string, ref: string): Promise<{ name: string; created: boolean }>
 }
 
 declare global {
@@ -65,4 +73,10 @@ export const api = {
     needBridge().setIdentity(dir, name, email),
   worktreeDiff: (dir: string, file: string, mode: DiffMode) =>
     needBridge().worktreeDiff(dir, file, mode),
+  createBranch: (dir: string, name: string, options?: { from?: string; switch?: boolean }) =>
+    needBridge().createBranch(dir, name, options),
+  deleteBranch: (dir: string, name: string, force: boolean) =>
+    needBridge().deleteBranch(dir, name, force),
+  switchBranch: (dir: string, name: string) => needBridge().switchBranch(dir, name),
+  checkoutRemote: (dir: string, ref: string) => needBridge().checkoutRemote(dir, ref),
 }

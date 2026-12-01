@@ -6,9 +6,22 @@ interface Props {
   status: RepoStatus
   branches: BranchInfo[]
   commitCount: number
+  onCreateBranch: () => void
+  onSwitchBranch: (name: string) => void
+  onDeleteBranch: (name: string) => void
+  onCheckoutRemote: (ref: string) => void
 }
 
-export function Sidebar({ repo, status, branches, commitCount }: Props) {
+export function Sidebar({
+  repo,
+  status,
+  branches,
+  commitCount,
+  onCreateBranch,
+  onSwitchBranch,
+  onDeleteBranch,
+  onCheckoutRemote,
+}: Props) {
   const untracked = status.files.filter((f) => f.x === '?' || f.y === '?').length
   const staged = status.files.filter((f) => f.x !== ' ' && f.x !== '?').length
   const worktree = status.files.filter((f) => f.y !== ' ' && f.y !== '?').length
@@ -63,33 +76,74 @@ export function Sidebar({ repo, status, branches, commitCount }: Props) {
           <div className="zone-title">远程仓库</div>
           <div className="zone-count">{status.behind > 0 ? `↓${status.behind}` : '—'}</div>
           <div className="zone-sub">
-            {!status.upstream ? '还没有设置上游分支' : status.behind > 0 ? `还有 ${status.behind} 个提交没拉下来` : 'GitHub / Gitee 上的那份'}
+            {!status.upstream
+              ? '还没有设置上游分支'
+              : status.behind > 0
+                ? `还有 ${status.behind} 个提交没拉下来`
+                : 'GitHub / Gitee 上的那份'}
           </div>
         </div>
       </section>
 
       <section className="side-block">
-        <h2>本地分支 <em>{locals.length}</em></h2>
+        <h2>
+          本地分支 <em>{locals.length}</em>
+          <button type="button" className="head-action" onClick={onCreateBranch} title="新建分支">
+            ＋
+          </button>
+        </h2>
         <ul className="ref-list">
           {locals.length === 0 && <li className="empty">还没有分支</li>}
           {locals.map((b) => (
-            <li key={b.full} className={b.isHead ? 'is-current' : ''}>
+            <li
+              key={b.full}
+              className={b.isHead ? 'is-current' : ''}
+              onDoubleClick={() => {
+                if (!b.isHead) onSwitchBranch(b.name)
+              }}
+            >
               <RefMark kind={b.isHead ? 'head' : 'local'} />
-              <span className="ref-name" title={b.name}>{b.name}</span>
+              <span className="ref-name" title={b.name}>
+                {b.name}
+              </span>
               {b.upstream && <span className="ref-upstream">{b.upstream}</span>}
+              {!b.isHead && (
+                <span className="ref-actions">
+                  <button type="button" className="ref-btn" onClick={() => onSwitchBranch(b.name)}>
+                    切换
+                  </button>
+                  <button
+                    type="button"
+                    className="ref-btn danger"
+                    onClick={() => onDeleteBranch(b.name)}
+                  >
+                    删
+                  </button>
+                </span>
+              )}
             </li>
           ))}
         </ul>
+        {locals.length > 0 && <div className="ref-hint">双击分支可以直接切换</div>}
       </section>
 
       {remotes.length > 0 && (
         <section className="side-block">
-          <h2>远程分支 <em>{remotes.length}</em></h2>
+          <h2>
+            远程分支 <em>{remotes.length}</em>
+          </h2>
           <ul className="ref-list">
             {remotes.map((b) => (
-              <li key={b.full}>
+              <li key={b.full} onDoubleClick={() => onCheckoutRemote(b.name)}>
                 <RefMark kind="remote" />
-                <span className="ref-name" title={b.name}>{b.name}</span>
+                <span className="ref-name" title={b.name}>
+                  {b.name}
+                </span>
+                <span className="ref-actions">
+                  <button type="button" className="ref-btn" onClick={() => onCheckoutRemote(b.name)}>
+                    检出
+                  </button>
+                </span>
               </li>
             ))}
           </ul>
@@ -98,12 +152,16 @@ export function Sidebar({ repo, status, branches, commitCount }: Props) {
 
       {tags.length > 0 && (
         <section className="side-block">
-          <h2>标签 <em>{tags.length}</em></h2>
+          <h2>
+            标签 <em>{tags.length}</em>
+          </h2>
           <ul className="ref-list">
             {tags.map((b) => (
               <li key={b.full}>
                 <RefMark kind="tag" />
-                <span className="ref-name" title={b.name}>{b.name}</span>
+                <span className="ref-name" title={b.name}>
+                  {b.name}
+                </span>
               </li>
             ))}
           </ul>

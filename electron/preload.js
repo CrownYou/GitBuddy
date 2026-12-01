@@ -31,4 +31,8 @@ contextBridge.exposeInMainWorld('gitbuddy', {
   identity: (dir) => invoke('identity', dir),
   setIdentity: (dir, name, email) => invoke('setIdentity', dir, name, email),
   worktreeDiff: (dir, file, mode) => invoke('worktreeDiff', dir, file, mode),
+  createBranch: (dir, name, options) => invoke('createBranch', dir, name, options),
+  deleteBranch: (dir, name, force) => invoke('deleteBranch', dir, name, force),
+  switchBranch: (dir, name) => invoke('switchBranch', dir, name),
+  checkoutRemote: (dir, ref) => invoke('checkoutRemote', dir, ref),
 })

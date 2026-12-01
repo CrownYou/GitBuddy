@@ -99,6 +99,11 @@ handle('identity', (dir) => git.identity(dir))
 handle('setIdentity', (dir, name, email) => git.setIdentity(dir, name, email))
 handle('worktreeDiff', (dir, file, mode) => git.worktreeDiff(dir, file, mode))
 
+handle('createBranch', (dir, name, options) => git.createBranch(dir, name, options))
+handle('deleteBranch', (dir, name, force) => git.deleteBranch(dir, name, force))
+handle('switchBranch', (dir, name) => git.switchTo(dir, name))
+handle('checkoutRemote', (dir, ref) => git.checkoutRemote(dir, ref))
+
 app.whenReady().then(() => {
   createWindow()
   app.on('activate', () => {

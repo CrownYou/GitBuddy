@@ -10,7 +10,7 @@
     "build": "vite build",
     "start": "electron .",
     "typecheck": "tsc --noEmit",
-    "test": "node scripts/test-stage2.mjs"
+    "test": "node scripts/test-stage2.mjs && node scripts/test-branches.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",

@@ -5,13 +5,13 @@
 import { createRequire } from 'node:module'
 import fs from 'node:fs'
 import path from 'node:path'
+import { buildFixture } from './fixture.mjs'
 
 const require = createRequire(import.meta.url)
 const git = require('../electron/git.js')
 
 process.env.GITBUDDY_GIT = process.env.GITBUDDY_GIT || 'C:\\Program Files\\Git\\cmd\\git.exe'
 
-const src = path.resolve('.tmp/demo-repo')
 const dst = path.resolve('.tmp/test-repo')
 const lines = []
 let failures = 0
@@ -21,8 +21,8 @@ function check(name, ok, detail = '') {
   if (!ok) failures += 1
 }
 
-fs.rmSync(dst, { recursive: true, force: true })
-fs.cpSync(src, dst, { recursive: true })
+// 自己造仓库，不依赖别人动过的演示仓库
+buildFixture(dst, { pending: true })
 
 const snapshot = await git.openRepo(dst)
 check('打开仓库成功', Boolean(snapshot.repo.toplevel), snapshot.repo.toplevel)
