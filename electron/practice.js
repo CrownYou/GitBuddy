@@ -13,6 +13,38 @@ const fs = require('node:fs')
 const git = require('./git')
 
 const MARKER = 'gitbuddy-scenario'
+const PROGRESS = 'gitbuddy-progress.json'
+
+/* -------------------------------------------------------------- 手动标记 */
+
+function progressPath(dir) {
+  return path.join(dir, '.git', PROGRESS)
+}
+
+function readProgress(dir) {
+  try {
+    return JSON.parse(fs.readFileSync(progressPath(dir), 'utf8')) || {}
+  } catch {
+    return {}
+  }
+}
+
+function writeProgress(dir, data) {
+  try {
+    fs.writeFileSync(progressPath(dir), JSON.stringify(data, null, 2), 'utf8')
+  } catch {
+    // 写不进去就算了，下次再标记
+  }
+}
+
+/** 自动判定失败时，允许学生自己点「我已完成」——记在仓库里，重开软件还在 */
+function markTask(dir, taskId, done) {
+  const data = readProgress(dir)
+  if (done) data[taskId] = true
+  else delete data[taskId]
+  writeProgress(dir, data)
+  return data
+}
 
 function writeFile(dir, rel, text) {
   const full = path.join(dir, rel)
@@ -136,8 +168,8 @@ const SCENARIOS = [
         title: '把 src/main.c 里的 TODO 补完',
         why: '提交之前得先有内容。真实的工作流永远是"先改代码，再提交"，不存在"先提交再改"。',
         how: '用记事本或 VS Code 打开 src/main.c，把 `// TODO: 补完这里的说明` 改成一句正经注释，保存，然后回 GitBuddy 点右上角「刷新」。',
-        check: (ctx) =>
-          ctx.readFile('src/main.c').indexOf('TODO') === -1 && ctx.readFile('src/main.c').length > 20,
+        file: 'src/main.c',
+        check: (ctx) => !ctx.readFile('src/main.c').includes('TODO: 补完这里的说明'),
       },
       {
         id: 'commit-main',
@@ -192,6 +224,7 @@ const SCENARIOS = [
         title: '把加法函数改对',
         why: '先定位问题在代码的哪一行，再谈是谁改的。`add` 函数里返回 a - b，这就是 bug 本身。',
         how: '打开 src/calc.c，找到 `int add(...)` 里的 `return a - b;`，改成 `return a + b;`，保存后回软件点「刷新」。',
+        file: 'src/calc.c',
         check: (ctx) => /return\s+a\s*\+\s*b\s*;/.test(ctx.readFile('src/calc.c')),
       },
       {
@@ -246,6 +279,7 @@ const SCENARIOS = [
         title: '在 feature/login 上提交一次',
         why: '提交只记在"你当前所在的分支"上。所以动手前先看左栏「当前分支」是不是 feature/login —— 这是新手最容易搞错的一步。',
         how: '新建 src/login.c（写一行函数就行）→ 回软件点「刷新」→ 暂存 → 提交。',
+        file: 'src',
         check: async (ctx) => (await ctx.aheadOf('feature/login')) >= 1,
       },
       {
@@ -458,20 +492,25 @@ async function checkScenario(dir) {
     },
   }
 
+  const manual = readProgress(dir)
   const tasks = []
   for (const task of scenario.tasks) {
-    let done = false
+    let auto = false
     try {
-      done = Boolean(await task.check(ctx))
+      auto = Boolean(await task.check(ctx))
     } catch {
-      done = false
+      auto = false
     }
+    const marked = Boolean(manual[task.id])
     tasks.push({
       id: task.id,
       title: task.title,
       why: task.why,
       how: task.how,
-      done,
+      file: task.file || '',
+      auto,
+      manual: marked,
+      done: auto || marked,
     })
   }
 
@@ -495,4 +534,5 @@ module.exports = {
   checkScenario,
   scenarioOf,
   defaultDir,
+  markTask,
 }

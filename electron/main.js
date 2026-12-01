@@ -1,6 +1,6 @@
 'use strict'
 
-const { app, BrowserWindow, ipcMain, dialog } = require('electron')
+const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs')
 const git = require('./git')
@@ -172,6 +172,25 @@ handle('practiceBuild', async (id) => {
 })
 
 handle('practiceCheck', (dir) => practice.checkScenario(dir))
+handle('practiceMark', (dir, taskId, done) => practice.markTask(dir, taskId, done))
+
+/** 在资源管理器里打开仓库目录；给了文件就定位到那个文件 */
+handle('revealPath', async (dir, rel) => {
+  const target = rel ? path.join(dir, rel) : dir
+  if (fs.existsSync(target)) {
+    const stat = fs.statSync(target)
+    if (stat.isDirectory()) {
+      const error = await shell.openPath(target)
+      if (error) throw new Error(error)
+    } else {
+      shell.showItemInFolder(target)
+    }
+  } else {
+    const error = await shell.openPath(dir)
+    if (error) throw new Error(error)
+  }
+  return true
+})
 
 /* ---------------------------------------------------------------- 撤销 */
 

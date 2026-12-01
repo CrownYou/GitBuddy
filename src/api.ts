@@ -70,6 +70,12 @@ interface GitBuddyBridge {
   practiceScenarios(): Promise<PracticeScenario[]>
   practiceBuild(id: string): Promise<{ dir: string; scenarioId: string; snapshot: RepoSnapshot }>
   practiceCheck(dir: string): Promise<PracticeState>
+  practiceMark(
+    dir: string,
+    taskId: string,
+    done: boolean,
+  ): Promise<Record<string, boolean>>
+  revealPath(dir: string, rel?: string | null): Promise<boolean>
   resetTo(dir: string, target: string, mode: 'soft' | 'hard'): Promise<{ target: string; mode: string }>
   revParse(dir: string, ref: string): Promise<string>
 }
@@ -142,6 +148,9 @@ export const api = {
   practiceScenarios: () => needBridge().practiceScenarios(),
   practiceBuild: (id: string) => needBridge().practiceBuild(id),
   practiceCheck: (dir: string) => needBridge().practiceCheck(dir),
+  practiceMark: (dir: string, taskId: string, done: boolean) =>
+    needBridge().practiceMark(dir, taskId, done),
+  revealPath: (dir: string, rel?: string | null) => needBridge().revealPath(dir, rel ?? null),
   resetTo: (dir: string, target: string, mode: 'soft' | 'hard') =>
     needBridge().resetTo(dir, target, mode),
   revParse: (dir: string, ref: string) => needBridge().revParse(dir, ref),

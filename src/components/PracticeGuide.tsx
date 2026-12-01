@@ -6,6 +6,8 @@ interface Props {
   state: PracticeState
   onRefresh: () => void
   onChoose: () => void
+  onReveal: (file: string) => void
+  onMark: (taskId: string, done: boolean) => void
 }
 
 /**
@@ -14,7 +16,7 @@ interface Props {
  * 练习时对话框是关着的，所以"为什么 / 怎么做"必须活在这个常驻条里，
  * 否则学生一边做事一边记不住指令。
  */
-export function PracticeGuide({ state, onRefresh, onChoose }: Props) {
+export function PracticeGuide({ state, onRefresh, onChoose, onReveal, onMark }: Props) {
   const [open, setOpen] = useState(true)
   const done = state.tasks.filter((task) => task.done).length
 
@@ -41,7 +43,7 @@ export function PracticeGuide({ state, onRefresh, onChoose }: Props) {
         <div className="guide-body">
           <p className="guide-bg">{state.background}</p>
           <p className="guide-goal">这一关要达成：{state.goal}</p>
-          <PracticeTasks tasks={state.tasks} />
+          <PracticeTasks tasks={state.tasks} onReveal={onReveal} onMark={onMark} />
         </div>
       )}
     </section>

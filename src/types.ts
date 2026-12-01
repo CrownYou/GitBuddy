@@ -127,6 +127,12 @@ export interface PracticeTask {
   why: string
   /** 具体怎么做（操作步骤） */
   how: string
+  /** 这个任务需要改的文件（空表示不涉及改文件） */
+  file: string
+  /** 自动判定是否通过 */
+  auto: boolean
+  /** 学生自己点了「我已完成」 */
+  manual: boolean
   done: boolean
 }
 

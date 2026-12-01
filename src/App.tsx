@@ -610,6 +610,36 @@ export default function App() {
     [openDir, loadPracticeState],
   )
 
+  /** 打开任务对应的文件所在位置 */
+  const revealTask = useCallback(
+    async (file: string) => {
+      const target = practicePath || dir
+      if (!target) return
+      try {
+        await api.revealPath(target, file)
+      } catch (err) {
+        setError(toMessage(err))
+      }
+    },
+    [practicePath, dir],
+  )
+
+  /** 自动判定失败时的兜底：学生自己说"我已完成" */
+  const markTask = useCallback(
+    async (taskId: string, done: boolean) => {
+      const target = practicePath || dir
+      if (!target) return
+      try {
+        await api.practiceMark(target, taskId, done)
+        await loadPracticeState(target)
+        if (done) setFlash('已标记完成（手动）')
+      } catch (err) {
+        setError(toMessage(err))
+      }
+    },
+    [practicePath, dir, loadPracticeState],
+  )
+
   const layout = useMemo(() => layoutGraph(snapshot?.log ?? []), [snapshot])
   const selectedHash = selected?.hash ?? null
 
@@ -732,6 +762,8 @@ export default function App() {
                 state={practiceState}
                 onRefresh={() => void loadPracticeState(snapshot.repo.toplevel)}
                 onChoose={() => setDialog({ kind: 'practice' })}
+                onReveal={(file) => void revealTask(file)}
+                onMark={(taskId, done) => void markTask(taskId, done)}
               />
             )}
             <CommitGraph layout={layout} selected={selectedHash} onSelect={handleSelectCommit} />
@@ -1186,7 +1218,11 @@ export default function App() {
                   </div>
                   <p className="guide-bg">{practiceState.background}</p>
                   <p className="guide-goal">这一关要达成：{practiceState.goal}</p>
-                  <PracticeTasks tasks={practiceState.tasks} />
+                  <PracticeTasks
+                    tasks={practiceState.tasks}
+                    onReveal={(file) => void revealTask(file)}
+                    onMark={(taskId, done) => void markTask(taskId, done)}
+                  />
                 </>
               ) : (
                 <div className="merge-state">

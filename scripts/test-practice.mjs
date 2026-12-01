@@ -108,7 +108,28 @@ await git.completeMerge(dst, '解决冲突')
 state = await practice.checkScenario(dst)
 check('冲突：三项全过', allDone(state), doneIds(state).join(','))
 
-/* 7. 不是练习仓库要报错 */
+/* 7. 手动标记能兜底，也能撤销 */
+await practice.buildScenario(dst, 'first-commit')
+state = await practice.checkScenario(dst)
+const editTask = state.tasks.find((t) => t.id === 'edit')
+check('手动标记前：未完成', editTask.done === false, `auto=${editTask.auto}`)
+
+practice.markTask(dst, 'edit', true)
+state = await practice.checkScenario(dst)
+const marked = state.tasks.find((t) => t.id === 'edit')
+check('手动标记后：通过且标记为手动', marked.done === true && marked.manual === true && marked.auto === false, '')
+
+practice.markTask(dst, 'edit', false)
+state = await practice.checkScenario(dst)
+check('取消手动标记后恢复未完成', state.tasks.find((t) => t.id === 'edit').done === false, '')
+
+check(
+  '任务带上了要改的文件路径',
+  state.tasks.find((t) => t.id === 'edit').file === 'src/main.c',
+  state.tasks.find((t) => t.id === 'edit').file,
+)
+
+/* 8. 不是练习仓库要报错 */
 const lonely = path.resolve('.tmp/test-practice-lonely')
 fs.rmSync(lonely, { recursive: true, force: true })
 fs.mkdirSync(lonely, { recursive: true })

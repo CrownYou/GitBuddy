@@ -56,6 +56,8 @@ contextBridge.exposeInMainWorld('gitbuddy', {
   practiceScenarios: () => invoke('practiceScenarios'),
   practiceBuild: (id) => invoke('practiceBuild', id),
   practiceCheck: (dir) => invoke('practiceCheck', dir),
+  practiceMark: (dir, taskId, done) => invoke('practiceMark', dir, taskId, done),
+  revealPath: (dir, rel) => invoke('revealPath', dir, rel),
   resetTo: (dir, target, mode) => invoke('resetTo', dir, target, mode),
   revParse: (dir, ref) => invoke('revParse', dir, ref),
 })
