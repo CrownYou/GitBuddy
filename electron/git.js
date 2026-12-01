@@ -130,6 +130,10 @@ const ERROR_HINTS = [
     test: /Not possible to fast-forward|diverged/i,
     hint: '本地和远程都往前走了，不能快进合并。需要先合并或变基，GitBuddy 暂时只做快进拉取。',
   },
+  {
+    test: /Could not parse object|could not parse object|unknown revision or path/i,
+    hint: '这条记录指向的提交已经不在仓库里了（可能换过仓库，或者重置过练习场景）。这条撤销已作废。',
+  },
 ]
 
 function withHint(message) {

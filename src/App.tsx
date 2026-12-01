@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, initialRepo } from './api'
 import { layoutGraph } from './graph'
 import { CommitGraph } from './components/CommitGraph'
@@ -83,6 +83,9 @@ export default function App() {
   const [practicePath, setPracticePath] = useState('')
   const [commands, setCommands] = useState<CommandEntry[]>([])
   const [zoom, setZoom] = useState(1)
+
+  /** 当前打开的仓库路径，用来判断"换仓库了没有" */
+  const currentDirRef = useRef<string | null>(null)
 
   const dir = snapshot?.repo.toplevel ?? null
   const changedCount = snapshot ? snapshot.status.files.length : 0
@@ -192,6 +195,9 @@ export default function App() {
     setError(null)
     try {
       const snap = await api.openRepo(target)
+      // 换了仓库，旧的撤销记录不能再用了（它们记的是另一个仓库的提交号）
+      setUndoStack((prev) => (currentDirRef.current && currentDirRef.current !== snap.repo.toplevel ? [] : prev))
+      currentDirRef.current = snap.repo.toplevel
       setSnapshot(snap)
       setSelected(snap.log[0] ?? null)
       setActiveFile(null)
@@ -584,7 +590,15 @@ export default function App() {
       await reload(true)
       setFlash(`已撤销：${entry.label}`)
     } catch (err) {
-      setError(toMessage(err))
+      const message = toMessage(err)
+      if (/Could not parse object|unknown revision/i.test(message)) {
+        // 仓库被换过或场景重建过，这条记录已经没有意义了
+        setUndoStack((prev) => prev.slice(1))
+        setDialog(null)
+        setError('这条撤销记录对应的提交已经不在仓库里了（可能换过仓库或重置过场景），已丢弃这条记录。')
+      } else {
+        setError(message)
+      }
     } finally {
       setBusy(false)
     }
@@ -659,8 +673,10 @@ export default function App() {
       try {
         const result = await api.practiceBuild(id)
         setPracticePath(result.dir)
-        // 场景是后台用 git 造出来的，那些命令不该出现在学生的历史里
+        // 场景重建后，旧提交都不在了：命令历史和撤销栈都要清空
         setCommands([])
+        setUndoStack([])
+        currentDirRef.current = result.dir
         await openDir(result.dir)
         await loadPracticeState(result.dir)
         setFlash('练习场景已生成，按右边的任务一步步做')

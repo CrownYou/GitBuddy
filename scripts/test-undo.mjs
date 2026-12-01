@@ -88,6 +88,15 @@ try {
 }
 check('空目标被拒绝', noTarget.includes('没有可以回退'), noTarget)
 
+/* 5. 目标提交不存在时（场景重建/换仓库）给出中文解释，而不是裸 fatal */
+let missing = ''
+try {
+  await git.resetTo(dst, 'afc5b880d0ef9266fc8cb899a95342b55f77c733', 'hard')
+} catch (error) {
+  missing = error.message
+}
+check('提交不存在时给出中文提示', missing.includes('已经不在仓库里了'), missing.split('\n')[0])
+
 lines.push('')
 lines.push(failures === 0 ? 'ALL PASSED' : `${failures} FAILED`)
 fs.writeFileSync('.tmp/undo-report.txt', lines.join('\n'), 'utf8')
