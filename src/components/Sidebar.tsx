@@ -123,6 +123,7 @@ export function Sidebar({
               <span className="ref-name" title={b.name}>
                 {b.name}
               </span>
+              {b.isHead && <span className="current-tag">当前</span>}
               {b.upstream && <span className="ref-upstream">{b.upstream}</span>}
               {!b.isHead && (
                 <span className="ref-actions">

@@ -667,11 +667,25 @@ button {
   background: var(--panel-2);
 }
 .ref-list li.is-current {
-  background: rgba(79, 140, 255, 0.13);
+  background: rgba(79, 140, 255, 0.18);
+  box-shadow: inset 3px 0 0 var(--accent);
+  border-radius: 0 5px 5px 0;
 }
 .ref-list li.is-current .ref-name {
-  font-weight: 650;
-  color: #cfe0ff;
+  font-weight: 700;
+  color: #e8f1ff;
+}
+
+.current-tag {
+  flex: none;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.6;
+  padding: 0 5px;
+  border-radius: 3px;
+  color: #06182f;
+  background: var(--accent);
+  letter-spacing: 0.5px;
 }
 /* 引用类型的形状标记：颜色只是辅助，形状才是主要区分手段 */
 .ref-mark {
