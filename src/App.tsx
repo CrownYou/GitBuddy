@@ -1124,6 +1124,7 @@ export default function App() {
       {dialog?.kind === 'practice' && (
         <Dialog
           title="练习模式"
+          wide
           onClose={() => setDialog(null)}
           footer={
             <>
@@ -1141,50 +1142,60 @@ export default function App() {
             </>
           }
         >
-          <p className="modal-tip">
-            每个场景对应课程的一章，选中后会<strong>重建</strong>练习仓库（
-            <code>{practicePath || '文档\\GitBuddy练习'}</code>），原来的进度会清空。
-          </p>
+          <div className="practice-layout">
+            <div className="practice-left">
+              <div className="practice-left-head">
+                <span>选一个场景</span>
+                <em>{practiceScenarios.length} 章</em>
+              </div>
 
-          <div className="scenario-list">
-            {practiceScenarios.map((scenario) => (
-              <div
-                key={scenario.id}
-                className={`scenario-row${practiceState?.scenarioId === scenario.id ? ' is-current' : ''}`}
-              >
-                <div className="scenario-text">
-                  <div className="scenario-title">
-                    <span className="scenario-chapter">{scenario.chapter}</span>
-                    {scenario.title}
+              <div className="scenario-list">
+                {practiceScenarios.map((scenario) => (
+                  <div
+                    key={scenario.id}
+                    className={`scenario-row${practiceState?.scenarioId === scenario.id ? ' is-current' : ''}`}
+                  >
+                    <div className="scenario-text">
+                      <div className="scenario-title">
+                        <span className="scenario-chapter">{scenario.chapter}</span>
+                        {scenario.title}
+                      </div>
+                      <div className="scenario-summary">{scenario.summary}</div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-small"
+                      disabled={busy}
+                      onClick={() => void startScenario(scenario.id)}
+                    >
+                      {practiceState?.scenarioId === scenario.id ? '重做' : '开始'}
+                    </button>
                   </div>
-                  <div className="scenario-summary">{scenario.summary}</div>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-small"
-                  disabled={busy}
-                  onClick={() => void startScenario(scenario.id)}
-                >
-                  {practiceState?.scenarioId === scenario.id ? '重做' : '开始'}
-                </button>
+                ))}
               </div>
-            ))}
-          </div>
+            </div>
 
-          {practiceState ? (
-            <>
-              <div className="practice-current">
-                当前：{practiceState.chapter} {practiceState.title}
-                <em>
-                  {practiceState.tasks.filter((t) => t.done).length}/{practiceState.tasks.length}
-                </em>
-              </div>
-              <p className="guide-bg">{practiceState.background}</p>
-              <PracticeTasks tasks={practiceState.tasks} />
-            </>
-          ) : (
-            <div className="merge-state">还没有练习仓库。选一个场景点「开始」。</div>
-          )}
+            <div className="practice-right">
+              {practiceState ? (
+                <>
+                  <div className="practice-current">
+                    {practiceState.chapter} {practiceState.title}
+                    <em>
+                      {practiceState.tasks.filter((t) => t.done).length}/{practiceState.tasks.length}
+                    </em>
+                  </div>
+                  <p className="guide-bg">{practiceState.background}</p>
+                  <p className="guide-goal">这一关要达成：{practiceState.goal}</p>
+                  <PracticeTasks tasks={practiceState.tasks} />
+                </>
+              ) : (
+                <div className="merge-state">
+                  左边选一个场景点「开始」，会生成对应的练习仓库并自动打开。
+                  练习仓库在 <code>{practicePath || '文档\\GitBuddy练习'}</code>，点「开始」会重建它。
+                </div>
+              )}
+            </div>
+          </div>
         </Dialog>
       )}
 

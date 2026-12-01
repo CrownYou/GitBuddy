@@ -498,6 +498,74 @@ button {
 
 /* 场景列表 */
 
+.practice-layout {
+  display: grid;
+  grid-template-columns: 340px minmax(0, 1fr);
+  gap: 16px;
+  height: 520px;
+  max-height: 66vh;
+}
+
+.practice-left {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  border-right: 1px solid var(--border-soft);
+  padding-right: 14px;
+}
+.practice-left-head {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 11px;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.practice-left-head em {
+  font-style: normal;
+  color: var(--text-dim);
+}
+
+.practice-right {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow: auto;
+}
+/* 右栏自己滚，任务列表就别再套一层滚动条 */
+.practice-right .level-list {
+  max-height: none;
+  overflow: visible;
+}
+
+.practice-left .scenario-list {
+  max-height: none;
+  flex: 1;
+  min-height: 0;
+}
+
+@media (max-width: 900px) {
+  .practice-layout {
+    grid-template-columns: 1fr;
+    height: auto;
+    max-height: 70vh;
+    overflow: auto;
+  }
+  .practice-left {
+    border-right: 0;
+    padding-right: 0;
+    border-bottom: 1px solid var(--border-soft);
+    padding-bottom: 12px;
+  }
+  .practice-left .scenario-list {
+    max-height: 220px;
+  }
+}
+
 .scenario-list {
   display: flex;
   flex-direction: column;
@@ -1235,6 +1303,14 @@ button {
   border-radius: 10px;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
   overflow: hidden;
+}
+
+.modal-wide {
+  width: 980px;
+  max-width: 95vw;
+}
+.modal-wide .modal-body {
+  padding: 14px;
 }
 
 .modal-head {
