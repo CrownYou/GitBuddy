@@ -15,6 +15,14 @@
 
 ## 跑起来
 
+环境要求（只需开发者安装，学生拿到打包好的 exe 后什么都不用装）：
+
+| 需要 | 说明 |
+|---|---|
+| Node.js 20+ | 跑工具链用；本机已装 v24.23.0 到 `%LOCALAPPDATA%\Programs\nodejs` |
+| pnpm | 包管理器；本机已装 12.25.1 |
+| Git for Windows | 程序运行时要调用它；本机在 `C:\Program Files\Git` |
+
 ```bash
 pnpm install     # 首次
 pnpm dev         # 开发模式（Vite + Electron 热更新）
@@ -27,8 +35,10 @@ pnpm build
 pnpm start
 ```
 
-要求：Windows 10/11 x64，已安装 [Git for Windows](https://git-scm.com/download/win)。
 程序会自动在 PATH、`C:\Program Files\Git\cmd\git.exe` 等位置找 Git；找不到会在界面上提示。
+
+> `pnpm-workspace.yaml` 里的 `allowBuilds` 是 pnpm 10+ 的「允许哪些依赖运行安装脚本」白名单。
+> 没有它，Electron 的二进制文件不会被下载，程序启动会报错。
 
 ## 生成一个练习仓库
 
