@@ -106,6 +106,30 @@ const ERROR_HINTS = [
     test: /Please tell me who you are|unable to auto-detect email address/i,
     hint: '还没有配置提交身份。在右侧「改动」面板里填上名字和邮箱。',
   },
+  {
+    test: /Authentication failed|could not read Username|could not read Password|terminal prompts disabled/i,
+    hint: '需要登录：点右上角「账号」，填一次该网站的 Token（不是登录密码）。',
+  },
+  {
+    test: /returned error: 403|403 Forbidden/i,
+    hint: '这个账号没有权限推送到该仓库，或者 Token 没有勾选 repo 权限。',
+  },
+  {
+    test: /Could not resolve host|Connection timed out|Failed to connect|Connection refused|Network is unreachable/i,
+    hint: '连不上服务器。检查网络；校园网访问 GitHub 经常超时，可以换 Gitee 或者稍后再试。',
+  },
+  {
+    test: /SSL certificate problem|certificate verify failed/i,
+    hint: 'HTTPS 证书校验失败。学校/公司的网络可能有中间人代理，这类环境需要单独配置证书。',
+  },
+  {
+    test: /no upstream branch/i,
+    hint: '当前分支还没有上游分支。先推送一次（-u origin 分支名），之后再拉取。',
+  },
+  {
+    test: /Not possible to fast-forward|diverged/i,
+    hint: '本地和远程都往前走了，不能快进合并。需要先合并或变基，GitBuddy 暂时只做快进拉取。',
+  },
 ]
 
 function withHint(message) {
@@ -117,9 +141,10 @@ function withHint(message) {
 /**
  * 跑一条 git 命令，不管成功失败都把结果返回（需要读 stdout 里的失败信息时用）。
  */
-async function runResult(args, cwd) {
+async function runResult(args, cwd, options = {}) {
   const git = await resolveGit()
-  const prefixed = ['-c', 'core.quotepath=false', '-c', 'log.showSignature=false', ...args]
+  const configs = (options.configs || []).flatMap(([key, value]) => ['-c', `${key}=${value}`])
+  const prefixed = ['-c', 'core.quotepath=false', '-c', 'log.showSignature=false', ...configs, ...args]
   return new Promise((resolve, reject) => {
     execFile(
       git.command,
@@ -141,8 +166,8 @@ async function runResult(args, cwd) {
   })
 }
 
-async function run(args, cwd) {
-  const result = await runResult(args, cwd)
+async function run(args, cwd, options = {}) {
+  const result = await runResult(args, cwd, options)
   if (result.code !== 0) {
     const e = new Error(withHint(result.stderr || result.stdout || 'git 执行失败'))
     e.stderr = result.stderr
@@ -374,6 +399,109 @@ async function commitPatch(dir, sha, file) {
   if (file) args.push('--', file)
   const { stdout } = await run(args, dir)
   return stdout
+}
+
+/* ---------------------------------------------------------------- 远程 */
+
+/** 从远程地址里取主机名，兼容 https://host/a/b.git 和 git@host:a/b.git */
+function hostFromUrl(url) {
+  const text = (url || '').trim()
+  if (!text) return ''
+  const scp = /^[^@\s]+@([^:\s]+):/.exec(text)
+  if (scp) return scp[1].toLowerCase()
+  try {
+    return new URL(text).hostname.toLowerCase()
+  } catch {
+    return ''
+  }
+}
+
+/** 把凭据变成 git 的 -c 参数；不打进 URL，也不落进 .git/config */
+function authConfigs(auth) {
+  if (!auth || !auth.url || !auth.header) return []
+  return [[`http.${auth.url}.extraheader`, auth.header]]
+}
+
+async function remoteInfo(dir) {
+  const url = (await tryRun(['config', '--get', 'remote.origin.url'], dir, '')).trim()
+  const branch = (await tryRun(['rev-parse', '--abbrev-ref', 'HEAD'], dir, '')).trim()
+  const upstream = (
+    await tryRun(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}'], dir, '')
+  ).trim()
+  return {
+    url,
+    host: hostFromUrl(url),
+    branch: branch === 'HEAD' ? '' : branch,
+    upstream,
+    hasUpstream: Boolean(upstream),
+  }
+}
+
+async function cloneRepo(url, target, options = {}) {
+  const cleanUrl = (url || '').trim()
+  if (!cleanUrl) throw new Error('仓库地址不能为空。')
+  if (!target) throw new Error('没有选择克隆到哪里。')
+
+  if (fs.existsSync(target) && fs.readdirSync(target).length > 0) {
+    throw new Error(`目标文件夹不是空的：${target}\n换一个位置，或者先清空它。`)
+  }
+
+  const parent = path.dirname(target)
+  fs.mkdirSync(parent, { recursive: true })
+  await run(['clone', '--progress', cleanUrl, target], parent, {
+    configs: authConfigs(options.auth),
+  })
+  return openRepo(target)
+}
+
+async function fetchRemote(dir, options = {}) {
+  const info = await remoteInfo(dir)
+  if (!info.url) {
+    const error = new Error('这个仓库还没有配置远程仓库（origin），没法拉取。')
+    error.code = 'NO_REMOTE'
+    throw error
+  }
+  const result = await run(['fetch', '--prune', 'origin'], dir, {
+    configs: authConfigs(options.auth),
+  })
+  return { ...info, output: `${result.stdout}${result.stderr}`.trim() }
+}
+
+async function pullRemote(dir, options = {}) {
+  const info = await remoteInfo(dir)
+  if (!info.url) {
+    const error = new Error('这个仓库还没有配置远程仓库（origin），没法拉取。')
+    error.code = 'NO_REMOTE'
+    throw error
+  }
+  if (!info.hasUpstream) {
+    const error = new Error(
+      info.branch
+        ? `当前分支 ${info.branch} 还没有上游分支。先「推送」一次把它建起来，再来拉取。`
+        : '现在不在任何分支上（游离 HEAD），没法拉取。先切换到一个分支。',
+    )
+    error.code = 'NO_UPSTREAM'
+    throw error
+  }
+  const result = await run(['pull', '--ff-only'], dir, { configs: authConfigs(options.auth) })
+  return { ...info, output: `${result.stdout}${result.stderr}`.trim() }
+}
+
+async function pushBranch(dir, options = {}) {
+  const info = await remoteInfo(dir)
+  if (!info.url) {
+    const error = new Error('这个仓库还没有配置远程仓库（origin）。先给它加一个远程地址再推送。')
+    error.code = 'NO_REMOTE'
+    throw error
+  }
+  const args = ['push']
+  if (!info.hasUpstream) args.push('-u', 'origin', info.branch)
+  const result = await run(args, dir, { configs: authConfigs(options.auth) })
+  return {
+    ...info,
+    setUpstream: !info.hasUpstream,
+    output: `${result.stdout}${result.stderr}`.trim(),
+  }
 }
 
 /* ------------------------------------------------------------ 冲突解决 */
@@ -750,4 +878,10 @@ module.exports = {
   resolveConflict,
   completeMerge,
   abortMerge,
+  hostFromUrl,
+  remoteInfo,
+  cloneRepo,
+  fetchRemote,
+  pullRemote,
+  pushBranch,
 }

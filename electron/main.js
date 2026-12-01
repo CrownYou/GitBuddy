@@ -4,6 +4,7 @@ const { app, BrowserWindow, ipcMain, dialog } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs')
 const git = require('./git')
+const secrets = require('./secrets')
 
 const argv = process.argv.slice(1)
 const argValue = (name) => {
@@ -110,6 +111,52 @@ handle('conflictStages', (dir, file) => git.conflictStages(dir, file))
 handle('resolveConflict', (dir, file, strategy) => git.resolveConflict(dir, file, strategy))
 handle('completeMerge', (dir, message) => git.completeMerge(dir, message))
 handle('abortMerge', (dir) => git.abortMerge(dir))
+
+/* ---------------------------------------------------------------- 远程 */
+
+/** 把主机名换成 git 能用的 extraheader；没存过凭据就返回 null。 */
+function buildAuth(host) {
+  if (!host) return null
+  const credential = secrets.load(host)
+  if (!credential) return null
+  // GitHub 的 HTTPS 用户名固定写成 x-access-token；其它平台用真实用户名
+  const username = host.includes('github.com') ? 'x-access-token' : credential.username || 'git'
+  const basic = Buffer.from(`${username}:${credential.token}`, 'utf8').toString('base64')
+  return { url: `https://${host}/`, header: `AUTHORIZATION: basic ${basic}` }
+}
+
+handle('pickDirectory', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: '选择文件夹',
+    properties: ['openDirectory', 'createDirectory'],
+  })
+  if (result.canceled || result.filePaths.length === 0) return null
+  return result.filePaths[0]
+})
+
+handle('remoteInfo', (dir) => git.remoteInfo(dir))
+
+handle('cloneRepo', (url, target) => git.cloneRepo(url, target, { auth: buildAuth(git.hostFromUrl(url)) }))
+
+handle('fetchRemote', async (dir) => {
+  const info = await git.remoteInfo(dir)
+  return git.fetchRemote(dir, { auth: buildAuth(info.host) })
+})
+
+handle('pullRemote', async (dir) => {
+  const info = await git.remoteInfo(dir)
+  return git.pullRemote(dir, { auth: buildAuth(info.host) })
+})
+
+handle('pushRemote', async (dir) => {
+  const info = await git.remoteInfo(dir)
+  return git.pushBranch(dir, { auth: buildAuth(info.host) })
+})
+
+handle('credentialsList', () => secrets.list())
+handle('credentialsSave', (host, username, token) => secrets.save(host, username, token))
+handle('credentialsRemove', (host) => secrets.remove(host))
+handle('secretsAvailable', () => secrets.encryptionAvailable())
 
 app.whenReady().then(() => {
   createWindow()

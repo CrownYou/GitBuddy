@@ -95,6 +95,22 @@ export interface ConflictStages {
 
 export type ConflictStrategy = 'ours' | 'theirs' | 'both' | 'working'
 
+export interface RemoteInfo {
+  url: string
+  host: string
+  branch: string
+  upstream: string
+  hasUpstream: boolean
+  output?: string
+  setUpstream?: boolean
+}
+
+export interface CredentialEntry {
+  host: string
+  username: string
+  encrypted: boolean
+}
+
 export interface RepoSnapshot {
   repo: RepoInfo
   log: Commit[]

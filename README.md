@@ -16,8 +16,20 @@
 - **分支**：新建（可勾选立即切换）、双击切换、删除（未合并时 Git 会拒绝，需显式勾选强制）、检出远程分支并自动建立跟踪
 - **合并**：把任意本地分支合进当前分支；合并前用 `git merge-tree` 预检——能快进、会生成合并提交、还是会冲突，都提前告诉你
 - **冲突解决**：合并遇到冲突时进入冲突面板，逐文件选「用我的 / 用他的 / 两个都要 / 标记已解决」，还能对着「冲突标记 / 我的 / 他的 / 共同祖先」四个视图核对；全部解决后写说明完成合并，也可以一键中止
+- **远程**：克隆、拉取（只做快进）、推送（首次自动 `-u` 建立上游）；GitHub / Gitee 的 Token 用系统加密存储
 
-还不能做：推送/拉取、克隆、撤销。
+还不能做：撤销、变基。
+
+### 远程仓库与令牌
+
+GitHub 从 2021 年起不再接受账号密码推送，Gitee 也一样，必须用 **Token（访问令牌）**：
+
+- GitHub：Settings → Developer settings → Personal access tokens → 勾选 `repo` 权限
+- Gitee：设置 → 私人令牌 → 勾选 `projects`
+
+拿到后点右上角「账号」，填域名、用户名（GitHub 可留空）、Token，保存。
+
+令牌存在 `%APPDATA%\gitbuddy\credentials.json`，值由 Electron 的 `safeStorage` 加密（Windows 上是 DPAPI，只有当前登录用户能解开）。**不会写进 `.git/config`**，所以不会被误推到仓库里。推送时通过 `-c http.<host>.extraheader` 临时传给 git，不留在任何配置文件里。
 
 ## 跑起来
 

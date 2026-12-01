@@ -11,6 +11,9 @@ interface Props {
   onDeleteBranch: (name: string) => void
   onCheckoutRemote: (ref: string) => void
   onMergeBranch: (name: string) => void
+  onPull: () => void
+  onPush: () => void
+  busy: boolean
 }
 
 export function Sidebar({
@@ -23,6 +26,9 @@ export function Sidebar({
   onDeleteBranch,
   onCheckoutRemote,
   onMergeBranch,
+  onPull,
+  onPush,
+  busy,
 }: Props) {
   const untracked = status.files.filter((f) => f.x === '?' || f.y === '?').length
   const staged = status.files.filter((f) => f.x !== ' ' && f.x !== '?').length
@@ -84,6 +90,15 @@ export function Sidebar({
                 ? `还有 ${status.behind} 个提交没拉下来`
                 : 'GitHub / Gitee 上的那份'}
           </div>
+          <div className="zone-actions">
+            <button type="button" className="zone-btn" disabled={busy || !repo.remoteUrl} onClick={onPull}>
+              拉取
+            </button>
+            <button type="button" className="zone-btn" disabled={busy || !repo.remoteUrl} onClick={onPush}>
+              推送
+            </button>
+          </div>
+          {!repo.remoteUrl && <div className="zone-note">这个仓库还没有远程地址</div>}
         </div>
       </section>
 

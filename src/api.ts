@@ -4,10 +4,12 @@ import type {
   CommitDetail,
   ConflictStages,
   ConflictStrategy,
+  CredentialEntry,
   DiffMode,
   EnvInfo,
   Identity,
   MergeAnalysis,
+  RemoteInfo,
   RepoSnapshot,
   RepoState,
   RepoStatus,
@@ -52,6 +54,16 @@ interface GitBuddyBridge {
   ): Promise<{ file: string; strategy: string; removed?: boolean }>
   completeMerge(dir: string, message: string): Promise<{ output: string }>
   abortMerge(dir: string): Promise<{ aborted: boolean }>
+  pickDirectory(): Promise<string | null>
+  remoteInfo(dir: string): Promise<RemoteInfo>
+  cloneRepo(url: string, target: string): Promise<RepoSnapshot>
+  fetchRemote(dir: string): Promise<RemoteInfo>
+  pullRemote(dir: string): Promise<RemoteInfo>
+  pushRemote(dir: string): Promise<RemoteInfo>
+  credentialsList(): Promise<CredentialEntry[]>
+  credentialsSave(host: string, username: string, token: string): Promise<{ host: string }>
+  credentialsRemove(host: string): Promise<{ host: string }>
+  secretsAvailable(): Promise<boolean>
 }
 
 declare global {
@@ -107,4 +119,15 @@ export const api = {
     needBridge().resolveConflict(dir, file, strategy),
   completeMerge: (dir: string, message: string) => needBridge().completeMerge(dir, message),
   abortMerge: (dir: string) => needBridge().abortMerge(dir),
+  pickDirectory: () => needBridge().pickDirectory(),
+  remoteInfo: (dir: string) => needBridge().remoteInfo(dir),
+  cloneRepo: (url: string, target: string) => needBridge().cloneRepo(url, target),
+  fetchRemote: (dir: string) => needBridge().fetchRemote(dir),
+  pullRemote: (dir: string) => needBridge().pullRemote(dir),
+  pushRemote: (dir: string) => needBridge().pushRemote(dir),
+  credentialsList: () => needBridge().credentialsList(),
+  credentialsSave: (host: string, username: string, token: string) =>
+    needBridge().credentialsSave(host, username, token),
+  credentialsRemove: (host: string) => needBridge().credentialsRemove(host),
+  secretsAvailable: () => needBridge().secretsAvailable(),
 }

@@ -7,7 +7,7 @@ import { DetailPanel } from './components/DetailPanel'
 import { Dialog } from './components/Dialog'
 import { Sidebar } from './components/Sidebar'
 import { WorkingPanel } from './components/WorkingPanel'
-import type { Commit, CommitDetail, MergeAnalysis, RepoSnapshot } from './types'
+import type { Commit, CommitDetail, CredentialEntry, MergeAnalysis, RepoSnapshot } from './types'
 
 const LAST_REPO_KEY = 'gitbuddy:lastRepo'
 
@@ -19,6 +19,8 @@ type BranchDialog =
   | { kind: 'remote'; ref: string }
   | { kind: 'merge'; branch: string }
   | { kind: 'abort' }
+  | { kind: 'clone' }
+  | { kind: 'auth' }
   | null
 
 export default function App() {
@@ -43,6 +45,14 @@ export default function App() {
     analysis: MergeAnalysis | null
     error: string | null
   }>({ loading: false, analysis: null, error: null })
+
+  const [cloneUrl, setCloneUrl] = useState('')
+  const [cloneParent, setCloneParent] = useState('')
+  const [cloneName, setCloneName] = useState('')
+  const [authHost, setAuthHost] = useState('github.com')
+  const [authUser, setAuthUser] = useState('')
+  const [authToken, setAuthToken] = useState('')
+  const [credentials, setCredentials] = useState<CredentialEntry[]>([])
 
   const dir = snapshot?.repo.toplevel ?? null
   const changedCount = snapshot ? snapshot.status.files.length : 0
@@ -322,6 +332,98 @@ export default function App() {
     }
   }, [dir, reload])
 
+  /* -------------------------------------------------------------- 远程 */
+
+  const openAuth = useCallback(async (host: string) => {
+    setAuthHost(host || 'github.com')
+    setAuthUser('')
+    setAuthToken('')
+    setDialog({ kind: 'auth' })
+    try {
+      setCredentials(await api.credentialsList())
+    } catch {
+      setCredentials([])
+    }
+  }, [])
+
+  const runRemote = useCallback(
+    async (action: 'pull' | 'push') => {
+      if (!dir) return
+      setBusy(true)
+      setError(null)
+      try {
+        const result = action === 'pull' ? await api.pullRemote(dir) : await api.pushRemote(dir)
+        await reload(true)
+        setFlash(
+          action === 'pull'
+            ? '拉取完成'
+            : result.setUpstream
+              ? `已推送，并把 ${result.branch} 的上游设成 origin/${result.branch}`
+              : '推送成功',
+        )
+      } catch (err) {
+        const message = toMessage(err)
+        setError(message)
+        if (/Authentication failed|could not read Username|terminal prompts disabled|403/i.test(message)) {
+          const host = snapshot?.repo.remoteUrl ? hostOfUrl(snapshot.repo.remoteUrl) : 'github.com'
+          void openAuth(host || 'github.com')
+        }
+      } finally {
+        setBusy(false)
+      }
+    },
+    [dir, reload, snapshot, openAuth],
+  )
+
+  const saveCredential = useCallback(async () => {
+    setBusy(true)
+    try {
+      await api.credentialsSave(authHost, authUser, authToken)
+      setCredentials(await api.credentialsList())
+      setAuthToken('')
+      setFlash(`已保存 ${authHost} 的令牌（用系统加密存在本机）`)
+    } catch (err) {
+      setError(toMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }, [authHost, authUser, authToken])
+
+  const removeCredential = useCallback(async (host: string) => {
+    try {
+      await api.credentialsRemove(host)
+      setCredentials(await api.credentialsList())
+    } catch (err) {
+      setError(toMessage(err))
+    }
+  }, [])
+
+  const doClone = useCallback(async () => {
+    const url = cloneUrl.trim()
+    const parent = cloneParent.trim()
+    const name = cloneName.trim()
+    if (!url || !parent || !name) return
+    const target = `${parent.replace(/[\\/]+$/, '')}\\${name}`
+    setBusy(true)
+    setError(null)
+    try {
+      await api.cloneRepo(url, target)
+      setDialog(null)
+      setCloneUrl('')
+      setCloneName('')
+      await openDir(target)
+      setFlash('克隆完成')
+    } catch (err) {
+      const message = toMessage(err)
+      setError(message)
+      if (/Authentication failed|could not read Username|terminal prompts disabled|403/i.test(message)) {
+        void openAuth(hostOfUrl(url) || 'github.com')
+      }
+    } finally {
+      setBusy(false)
+    }
+  }, [cloneUrl, cloneParent, cloneName, openDir, openAuth])
+
   const layout = useMemo(() => layoutGraph(snapshot?.log ?? []), [snapshot])
   const selectedHash = selected?.hash ?? null
 
@@ -343,8 +445,32 @@ export default function App() {
           </div>
         )}
         <div className="header-actions">
+          <button
+            type="button"
+            className="btn btn-ghost"
+            title="管理 GitHub / Gitee 的访问令牌"
+            onClick={() =>
+              void openAuth(
+                snapshot?.repo.remoteUrl ? hostOfUrl(snapshot.repo.remoteUrl) || 'github.com' : 'github.com',
+              )
+            }
+          >
+            账号
+          </button>
           <button type="button" className="btn btn-ghost" onClick={refresh} disabled={!dir || busy}>
             刷新
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={busy}
+            onClick={() => {
+              setCloneUrl('')
+              setCloneName('')
+              setDialog({ kind: 'clone' })
+            }}
+          >
+            克隆
           </button>
           <button type="button" className="btn btn-primary" onClick={pick} disabled={busy}>
             打开仓库
@@ -387,6 +513,9 @@ export default function App() {
               setNoFf(false)
               setDialog({ kind: 'merge', branch: name })
             }}
+            onPull={() => void runRemote('pull')}
+            onPush={() => void runRemote('push')}
+            busy={busy}
           />
           <section className="center">
             <div className="center-head">
@@ -652,6 +781,135 @@ export default function App() {
         </Dialog>
       )}
 
+      {dialog?.kind === 'clone' && (
+        <Dialog
+          title="克隆仓库"
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <button type="button" className="btn" onClick={() => setDialog(null)}>
+                取消
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={busy || !cloneUrl.trim() || !cloneParent.trim() || !cloneName.trim()}
+                onClick={doClone}
+              >
+                {busy ? '克隆中……' : '开始克隆'}
+              </button>
+            </>
+          }
+        >
+          <p className="modal-tip">把远程仓库整个下载到本地，相当于 <code>git clone</code>。</p>
+          <input
+            className="commit-input"
+            autoFocus
+            value={cloneUrl}
+            placeholder="仓库地址，例如 https://github.com/用户名/仓库.git"
+            onChange={(event) => {
+              const url = event.target.value
+              setCloneUrl(url)
+              const guessed = guessRepoName(url)
+              if (guessed) setCloneName(guessed)
+            }}
+          />
+          <div className="form-row">
+            <input
+              className="commit-input"
+              value={cloneParent}
+              placeholder="保存在哪个文件夹"
+              onChange={(event) => setCloneParent(event.target.value)}
+            />
+            <button
+              type="button"
+              className="btn btn-small"
+              onClick={async () => {
+                const picked = await api.pickDirectory()
+                if (picked) setCloneParent(picked)
+              }}
+            >
+              选择
+            </button>
+          </div>
+          <input
+            className="commit-input"
+            value={cloneName}
+            placeholder="文件夹名"
+            onChange={(event) => setCloneName(event.target.value)}
+          />
+          <p className="modal-tip">私有仓库要先用右上角「账号」配一个 Token。</p>
+        </Dialog>
+      )}
+
+      {dialog?.kind === 'auth' && (
+        <Dialog
+          title="账号令牌"
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <button type="button" className="btn" onClick={() => setDialog(null)}>
+                关闭
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={busy || !authHost.trim() || !authToken.trim()}
+                onClick={saveCredential}
+              >
+                保存
+              </button>
+            </>
+          }
+        >
+          <p className="modal-tip">
+            GitHub 和 Gitee 都不接受账号密码推送，必须用 <strong>Token（访问令牌）</strong>。
+            令牌只会用系统加密存在这台电脑上，不会写进仓库。
+          </p>
+          <input
+            className="commit-input"
+            value={authHost}
+            placeholder="网站域名，例如 github.com 或 gitee.com"
+            onChange={(event) => setAuthHost(event.target.value)}
+          />
+          <input
+            className="commit-input"
+            value={authUser}
+            placeholder="用户名（GitHub 可留空，Gitee 需要填）"
+            onChange={(event) => setAuthUser(event.target.value)}
+          />
+          <input
+            className="commit-input"
+            type="password"
+            value={authToken}
+            placeholder="粘贴 Token"
+            onChange={(event) => setAuthToken(event.target.value)}
+          />
+
+          {credentials.length > 0 && (
+            <div className="cred-list">
+              <div className="cred-title">已保存的令牌</div>
+              {credentials.map((entry) => (
+                <div key={entry.host} className="cred-row">
+                  <span className="cred-host">{entry.host}</span>
+                  <span className="cred-user">{entry.username || '（未填用户名）'}</span>
+                  <span className={`cred-badge${entry.encrypted ? ' is-safe' : ''}`}>
+                    {entry.encrypted ? '已加密' : '未加密'}
+                  </span>
+                  <button
+                    type="button"
+                    className="ref-btn danger"
+                    onClick={() => void removeCredential(entry.host)}
+                  >
+                    删除
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </Dialog>
+      )}
+
       <footer className="status-bar">
         <span>{gitVersion ? `Git ${gitVersion}` : 'Git 版本未知'}</span>
         <span>{snapshot ? `${snapshot.log.length} 个提交` : '未打开仓库'}</span>
@@ -696,4 +954,23 @@ function Welcome({ busy, onPick }: { busy: boolean; onPick: () => void }) {
 function toMessage(err: unknown): string {
   if (err instanceof Error) return err.message
   return String(err)
+}
+
+/** 从远程地址里取主机名 */
+function hostOfUrl(url: string): string {
+  if (!url) return ''
+  const scp = /^[^@\s]+@([^:\s]+):/.exec(url)
+  if (scp) return scp[1].toLowerCase()
+  try {
+    return new URL(url).hostname.toLowerCase()
+  } catch {
+    return ''
+  }
+}
+
+/** 从仓库地址猜一个文件夹名：.../user/repo.git → repo */
+function guessRepoName(url: string): string {
+  const cleaned = url.trim().replace(/[\\/]+$/, '').replace(/\.git$/, '')
+  const parts = cleaned.split(/[\\/:]/)
+  return parts[parts.length - 1] || ''
 }
