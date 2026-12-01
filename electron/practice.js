@@ -420,6 +420,60 @@ const SCENARIOS = [
   },
 
   {
+    id: 'undo-basic',
+    chapter: '第 7 章',
+    title: '后悔药怎么吃',
+    summary: '先做一个不太想留的提交，再把它撤掉，最后干净地重做一次。',
+    background:
+      '刚提交完就发现"这行调试代码不该提交"——这是每天都会发生的事。撤销提交不是"删文件"，而是把 HEAD 往回挪一格，改动会原样退回暂存区，你还有机会改。这个场景让你亲手走一遍：提交 → 撤销 → 改干净 → 重新提交。',
+    goal: '分清"撤销提交"和"删掉代码"，并理解撤销之后改动去哪了。',
+    async build(dir) {
+      const run = (args) => git.run(args, dir)
+      await run(['init', '-b', 'main', '--quiet'])
+      await run(['config', 'user.name', '练习生'])
+      await run(['config', 'user.email', 'practice@example.com'])
+      await run(['config', 'core.autocrlf', 'false'])
+      writeFile(dir, 'README.md', '# 练习：撤销\n\n先随便提交一次，再把它撤掉。\n')
+      writeFile(dir, 'src/main.c', 'int main(void) {\n    return 0;\n}\n')
+      await run(['add', '-A'])
+      await run(['commit', '-m', '初始化项目', '--quiet'])
+      writeFile(dir, 'src/util.c', 'int helper(void) {\n    return 42;\n}\n')
+      await run(['add', '-A'])
+      await run(['commit', '-m', '增加工具函数', '--quiet'])
+    },
+    tasks: [
+      {
+        id: 'commit',
+        title: '故意做一个"不该留"的提交',
+        why: '要学撤销，得先有个可以被撤销的提交。真实开发里这类提交很常见：调试用的 printf、临时的注释、写错的文案。',
+        how: '打开 src/main.c，在 `return 0;` 上面加一行 `printf("DEBUG: 调试输出\\n");`，保存 → 回软件「刷新」→ 暂存 → 提交（说明随便写，比如"临时加调试"）。',
+        file: 'src/main.c',
+        check: (ctx) => ctx.log.length >= 3,
+      },
+      {
+        id: 'undo',
+        title: '用「撤销」把刚才那次提交退掉',
+        why: '撤销提交 = `git reset --soft HEAD~1`：只把 HEAD 往回挪一格，提交没了，但改动原封不动退回暂存区。它和"把文件删了"完全是两回事——你的调试那一行还在。',
+        how: '点顶部「撤销」，选「提交「临时加调试」」那条，确认。然后看左栏：提交数回到 2，但「暂存区」里有 src/main.c。',
+        check: (ctx) =>
+          ctx.log.length === 2 &&
+          ctx.status.files.some((file) => file.x !== ' ' && file.x !== '?'),
+      },
+      {
+        id: 'redo',
+        title: '清掉调试代码，然后提交一个正经的改动',
+        why: '撤销只是"把提交退回来"，改动仍然躺在暂存区里。如果你根本不想留这次改动，还得再走一步：取消暂存 → 删掉调试那行。这就是"撤销提交"和"丢弃改动"的区别——前者可逆，后者是你主动放弃。清干净之后再接着干活。',
+        how: '① 「改动」面板点 src/main.c 的「取消」；② 编辑器里把 printf 那行删掉，保存 → 刷新；③ 给 README.md 加一行说明，暂存后提交。',
+        file: 'src/main.c',
+        check: (ctx) =>
+          ctx.log.length >= 3 &&
+          ctx.status.files.length === 0 &&
+          !ctx.readFile('src/main.c').includes('DEBUG'),
+      },
+    ],
+  },
+
+  {
     id: 'remote-basic',
     chapter: '第 8 章',
     title: '推送与拉取',
@@ -604,7 +658,8 @@ async function checkScenario(dir) {
     },
   }
 
-  const manual = readProgress(dir)
+  const progress = readProgress(dir)
+  let changed = false
   const tasks = []
   for (const task of scenario.tasks) {
     let auto = false
@@ -613,7 +668,13 @@ async function checkScenario(dir) {
     } catch {
       auto = false
     }
-    const marked = Boolean(manual[task.id])
+    const recorded = progress[task.id]
+    // 一旦达标就记下来：像"撤销提交"这种操作，做完之后仓库状态又变回去了，
+    // 不锁住的话刚刚变绿的任务会莫名其妙退回未完成。
+    if (auto && recorded === undefined) {
+      progress[task.id] = 'auto'
+      changed = true
+    }
     tasks.push({
       id: task.id,
       title: task.title,
@@ -621,10 +682,11 @@ async function checkScenario(dir) {
       how: task.how,
       file: task.file || '',
       auto,
-      manual: marked,
-      done: auto || marked,
+      manual: recorded === true,
+      done: auto || recorded !== undefined,
     })
   }
+  if (changed) writeProgress(dir, progress)
 
   return {
     scenarioId: id,

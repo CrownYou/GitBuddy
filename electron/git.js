@@ -127,6 +127,10 @@ const ERROR_HINTS = [
     hint: '当前分支还没有上游分支。先推送一次（-u origin 分支名），之后再拉取。',
   },
   {
+    test: /\[rejected\]|failed to push some refs/i,
+    hint: '推送被拒绝了：远程仓库里有你本地还没有的提交（多半是队友先推了）。先点「拉取」把它们取下来，再推送。',
+  },
+  {
     test: /Not possible to fast-forward|diverged/i,
     hint: '本地和远程都往前走了，不能快进合并。需要先合并或变基，GitBuddy 暂时只做快进拉取。',
   },
@@ -136,10 +140,18 @@ const ERROR_HINTS = [
   },
 ]
 
+/**
+ * 给报错补一句中文，并且**把中文放在最前面**——学生看到一屏英文就放弃读了。
+ * 原始输出保留在后面，方便进阶排查。
+ */
 function withHint(message) {
   const text = (message || '').trim()
   const hit = ERROR_HINTS.find((entry) => entry.test.test(text))
-  return hit ? `${text}\n\n💡 ${hit.hint}` : text
+  if (!hit) return text
+
+  const raw = text.split('\n').slice(0, 6).join('\n')
+  const clipped = text.split('\n').length > 6 ? `${raw}\n……` : raw
+  return `${hit.hint}\n\n—— 原始输出 ——\n${clipped}`
 }
 
 let commandHistory = []

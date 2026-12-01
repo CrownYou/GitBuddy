@@ -28,8 +28,8 @@ const doneIds = (state) => state.tasks.filter((t) => t.done).map((t) => t.id)
 /* 0. 场景清单 */
 const scenarios = practice.listScenarios()
 check(
-  '场景数量为 7',
-  scenarios.length === 7,
+  '场景数量为 8',
+  scenarios.length === 8,
   scenarios.map((s) => s.id).join(','),
 )
 check('场景带章节号', scenarios.every((s) => /^第 \d 章$/.test(s.chapter)), scenarios[0]?.chapter)
@@ -118,7 +118,40 @@ await git.completeMerge(dst, '解决冲突')
 state = await practice.checkScenario(dst)
 check('冲突：三项全过', allDone(state), doneIds(state).join(','))
 
-/* 7. 推送与拉取 */
+/* 7. 撤销：提交 → 撤销 → 重新提交 */
+await practice.buildScenario(dst, 'undo-basic')
+state = await practice.checkScenario(dst)
+check('撤销：初始三项都未完成', doneIds(state).length === 0, doneIds(state).join(','))
+
+write('src/main.c', 'int main(void) {\n    printf("DEBUG: 调试输出\\n");\n    return 0;\n}\n')
+await git.stage(dst, ['src/main.c'])
+await git.commit(dst, '临时加调试', '')
+state = await practice.checkScenario(dst)
+check('撤销：提交后第一项通过', doneIds(state).join(',') === 'commit', doneIds(state).join(','))
+
+await git.resetTo(dst, 'HEAD~1', 'soft')
+state = await practice.checkScenario(dst)
+const latched = doneIds(state)
+check(
+  '撤销：第二项通过且第一项仍保持（不回落）',
+  latched.includes('commit') && latched.includes('undo'),
+  latched.join(','),
+)
+check('撤销：改动退回暂存区', latched.includes('undo'), '')
+
+// 取消暂存 + 删掉调试行 + 交一个正经改动
+await git.unstage(dst, ['src/main.c'])
+write('src/main.c', 'int main(void) {\n    return 0;\n}\n')
+state = await practice.checkScenario(dst)
+check('撤销：清理后还没交正经改动，第三项仍未过', !doneIds(state).includes('redo'), doneIds(state).join(','))
+
+write('README.md', '# 练习：撤销\n\n已经清理干净，继续干活。\n')
+await git.stage(dst, ['README.md'])
+await git.commit(dst, '继续推进项目', '')
+state = await practice.checkScenario(dst)
+check('撤销：三项全过', allDone(state), doneIds(state).join(','))
+
+/* 8. 推送与拉取 */
 await practice.buildScenario(dst, 'remote-basic')
 let remote = await git.remoteInfo(dst)
 check('远程指向本地假服务器', remote.url.endsWith('GitBuddy远端.git'), remote.url)
