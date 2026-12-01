@@ -10,6 +10,7 @@
 
 const path = require('node:path')
 const fs = require('node:fs')
+const os = require('node:os')
 const git = require('./git')
 
 const MARKER = 'gitbuddy-scenario'
@@ -417,6 +418,92 @@ const SCENARIOS = [
       },
     ],
   },
+
+  {
+    id: 'remote-basic',
+    chapter: '第 8 章',
+    title: '推送与拉取',
+    summary: '用本机的一个"假远程"练 push 和 pull，不需要注册账号、不需要网络。',
+    background:
+      '真实协作里有两份仓库：你电脑上这份，和服务器上那份。别人先推了一个提交到服务器，你的本地就落后了——这时直接推送会被拒绝，必须先拉。这个场景在你自己电脑上造了一个"假服务器"（一个裸仓库），把这一整套走一遍：先被拒绝，再拉取，再推送，最后两边一致。',
+    goal: '理解 origin、上游分支、ahead / behind，并亲手完成一次"先拉后推"。',
+    async build(dir) {
+      const run = (args) => git.run(args, dir)
+      const bare = remoteBarePath(dir)
+
+      // 1. 造一个干净的"服务器"
+      fs.rmSync(bare, { recursive: true, force: true })
+      await run(['init', '--bare', '-b', 'main', bare, '--quiet'])
+
+      // 2. 本地仓库，两个提交
+      await run(['init', '-b', 'main', '--quiet'])
+      await run(['config', 'user.name', '练习生'])
+      await run(['config', 'user.email', 'practice@example.com'])
+      await run(['config', 'core.autocrlf', 'false'])
+      writeFile(dir, 'README.md', '# 练习：推送与拉取\n\n这个仓库的 origin 指向本机的一个裸仓库。\n')
+      writeFile(dir, 'src/main.c', 'int main(void) {\n    return 0;\n}\n')
+      await run(['add', '-A'])
+      await run(['commit', '-m', '初始化项目', '--quiet'])
+      writeFile(dir, 'src/student.c', 'void student_list(void) {}\n')
+      await run(['add', '-A'])
+      await run(['commit', '-m', '增加学生列表', '--quiet'])
+
+      // 3. 连上"服务器"并推一次，建立上游分支
+      await run(['remote', 'add', 'origin', bare])
+      await run(['push', '-u', 'origin', 'main', '--quiet'])
+
+      // 4. 模拟队友：克隆一份、加个提交、推回"服务器"
+      const mate = path.join(os.tmpdir(), `gitbuddy-mate-${Date.now()}`)
+      fs.rmSync(mate, { recursive: true, force: true })
+      try {
+        await run(['clone', bare, mate, '--quiet'])
+        await git.run(['config', 'user.name', '队友小美'], mate)
+        await git.run(['config', 'user.email', 'teammate@example.com'], mate)
+        fs.writeFileSync(path.join(mate, '队友的更新.md'), '# 队友小美加的文件\n\n她先推送了。\n', 'utf8')
+        await git.run(['add', '-A'], mate)
+        await git.run(['commit', '-m', '队友：补充更新说明', '--quiet'], mate)
+        await git.run(['push', 'origin', 'main', '--quiet'], mate)
+      } finally {
+        try {
+          fs.rmSync(mate, { recursive: true, force: true })
+        } catch {
+          // 临时目录删不掉不影响练习
+        }
+      }
+    },
+    tasks: [
+      {
+        id: 'pull',
+        title: '把队友的提交拉下来',
+        why: '远程仓库比你多了一个提交（队友推的），所以你的本地是"落后"的。这时候直接推送会被 Git 拒绝——因为推上去等于让服务器丢掉队友的工作。正确顺序永远是先拉、再推。',
+        how: '先点左栏「远程仓库」里的「推送」试一下——会被拒绝，这是正常的，记住这个提示。然后点「拉取」，队友那个提交就下来了。',
+        check: (ctx) => ctx.log.some((commit) => commit.subject.includes('队友')),
+      },
+      {
+        id: 'push',
+        title: '在本地改点东西，推送上去',
+        why: '拉取之后，你的本地包含了远程的全部历史，这时推送才是"快进"，服务器会接受。推送成功后，远程的 main 和你的 HEAD 会指向同一个提交。',
+        how: '打开 README.md 加一行字 → 回软件「刷新」→ 暂存 → 提交 → 点「推送」。',
+        file: 'README.md',
+        check: async (ctx) => {
+          const remote = await ctx.remoteMain()
+          return ctx.log.length >= 4 && Boolean(remote) && remote === ctx.head
+        },
+      },
+      {
+        id: 'sync',
+        title: '确认本地和远程完全一致',
+        why: '「本地仓库」这张卡片显示的就是你和上游的差距：↑ 是还没推的，↓ 是还没拉的。两个都没有，才说明两边同步了。',
+        how: '看左栏「本地仓库」是不是 ✓、「远程仓库」是不是没有 ↓ 数字，工作区是不是 0。',
+        check: async (ctx) =>
+          ctx.log.length >= 4 &&
+          ctx.status.files.length === 0 &&
+          ctx.status.ahead === 0 &&
+          ctx.status.behind === 0 &&
+          (await ctx.remoteMain()) === ctx.head,
+      },
+    ],
+  },
 ]
 
 /* ------------------------------------------------------------------ 接口 */
@@ -457,6 +544,7 @@ async function checkScenario(dir) {
   }
 
   const snapshot = await git.openRepo(dir)
+  let remoteCache = null
   const raw = async (args, fallback = '') => {
     try {
       return (await git.run(args, dir)).stdout.trim()
@@ -471,8 +559,18 @@ async function checkScenario(dir) {
     log: snapshot.log,
     branches: snapshot.branches,
     state: snapshot.state,
+    head: snapshot.repo.head,
     locals: snapshot.branches.filter((b) => b.kind === 'local'),
     mergesOnMain: Number(await raw(['rev-list', '--merges', '--count', 'main'], '0')),
+    /** 读"假服务器"上的 main 指向哪个提交（一次检查只查一趟） */
+    async remoteMain() {
+      if (remoteCache !== null) return remoteCache
+      const bare = remoteBarePath(dir)
+      remoteCache = fs.existsSync(bare)
+        ? (await raw(['--git-dir', bare, 'rev-parse', 'main'], '')).trim()
+        : ''
+      return remoteCache
+    },
     async mergeEvidence() {
       return git.mergeEvidence(dir)
     },
@@ -540,6 +638,11 @@ async function checkScenario(dir) {
 
 function defaultDir(documentsPath) {
   return path.join(documentsPath, 'GitBuddy练习', '练习仓库')
+}
+
+/** 远程场景用的「假服务器」：放在练习仓库旁边的一个裸仓库 */
+function remoteBarePath(dir) {
+  return path.join(path.dirname(dir), 'GitBuddy远端.git')
 }
 
 module.exports = {

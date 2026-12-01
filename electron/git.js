@@ -168,6 +168,8 @@ const READ_ONLY_COMMANDS = new Set([
 
 function recordCommand(args) {
   const first = String(args[0] || '').toLowerCase()
+  // --git-dir 这类内部指向查询不算写操作
+  if (first.startsWith('-')) return null
   if (READ_ONLY_COMMANDS.has(first)) return null
 
   const rendered = args

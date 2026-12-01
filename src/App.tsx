@@ -82,6 +82,7 @@ export default function App() {
   const [practiceScenarios, setPracticeScenarios] = useState<PracticeScenario[]>([])
   const [practiceState, setPracticeState] = useState<PracticeState | null>(null)
   const [practicePath, setPracticePath] = useState('')
+  const [practiceLoading, setPracticeLoading] = useState(false)
   const [commands, setCommands] = useState<CommandEntry[]>([])
   const [zoom, setZoom] = useState(1)
 
@@ -643,6 +644,7 @@ export default function App() {
       return
     }
     let alive = true
+    setPracticeLoading(true)
     api
       .practiceCheck(dir)
       .then((state) => {
@@ -650,6 +652,9 @@ export default function App() {
       })
       .catch(() => {
         if (alive) setPracticeState(null)
+      })
+      .finally(() => {
+        if (alive) setPracticeLoading(false)
       })
     return () => {
       alive = false
@@ -861,6 +866,9 @@ export default function App() {
                 onReveal={(file) => void revealTask(file)}
                 onMark={(taskId, done) => void markTask(taskId, done)}
               />
+            )}
+            {!practiceState && practiceLoading && (
+              <div className="practice-loading">正在读取练习进度……</div>
             )}
           </section>
 

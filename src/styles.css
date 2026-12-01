@@ -543,6 +543,14 @@ button {
   color: #9cc0ff;
 }
 
+.practice-loading {
+  flex: none;
+  padding: 8px 14px;
+  font-size: 11.5px;
+  color: var(--muted);
+  border-top: 1px solid var(--border-soft);
+}
+
 /* 场景列表 */
 
 .practice-layout {

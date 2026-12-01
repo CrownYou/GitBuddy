@@ -58,7 +58,7 @@ function createWindow() {
         } finally {
           app.quit()
         }
-      }, 1800)
+      }, 4000)
     })
   }
 }

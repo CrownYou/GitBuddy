@@ -27,7 +27,11 @@ const doneIds = (state) => state.tasks.filter((t) => t.done).map((t) => t.id)
 
 /* 0. 场景清单 */
 const scenarios = practice.listScenarios()
-check('场景数量为 6', scenarios.length === 6, scenarios.map((s) => s.id).join(','))
+check(
+  '场景数量为 7',
+  scenarios.length === 7,
+  scenarios.map((s) => s.id).join(','),
+)
 check('场景带章节号', scenarios.every((s) => /^第 \d 章$/.test(s.chapter)), scenarios[0]?.chapter)
 
 /* 1. 四层模型 */
@@ -114,7 +118,39 @@ await git.completeMerge(dst, '解决冲突')
 state = await practice.checkScenario(dst)
 check('冲突：三项全过', allDone(state), doneIds(state).join(','))
 
-/* 7. 手动标记能兜底，也能撤销 */
+/* 7. 推送与拉取 */
+await practice.buildScenario(dst, 'remote-basic')
+let remote = await git.remoteInfo(dst)
+check('远程指向本地假服务器', remote.url.endsWith('GitBuddy远端.git'), remote.url)
+
+let pushError = ''
+try {
+  await git.pushBranch(dst)
+} catch (error) {
+  pushError = error.message
+}
+check(
+  '落后时推送被拒绝',
+  /rejected|non-fast-forward|fetch first/i.test(pushError),
+  pushError.split('\n')[0],
+)
+
+const beforePull = await practice.checkScenario(dst)
+check('拉取前：三项都未完成', doneIds(beforePull).length === 0, doneIds(beforePull).join(','))
+
+await git.pullRemote(dst)
+state = await practice.checkScenario(dst)
+check('拉取后：队友的提交到了本地', doneIds(state).includes('pull'), doneIds(state).join(','))
+check('拉取后能读到队友的文件', fs.existsSync(path.join(dst, '队友的更新.md')), '')
+
+write('README.md', '# 练习：推送与拉取\n\n我在本地又加了一行。\n')
+await git.stage(dst, ['README.md'])
+await git.commit(dst, '本地补充一行说明', '')
+await git.pushBranch(dst)
+state = await practice.checkScenario(dst)
+check('推送后：三项全过', allDone(state), doneIds(state).join(','))
+
+/* 8. 手动标记能兜底，也能撤销 */
 await practice.buildScenario(dst, 'first-commit')
 state = await practice.checkScenario(dst)
 const editTask = state.tasks.find((t) => t.id === 'edit')
