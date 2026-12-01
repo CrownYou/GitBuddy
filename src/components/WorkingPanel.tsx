@@ -10,6 +10,7 @@ interface Props {
   onRefresh: () => Promise<void>
   onCommitted: () => Promise<void>
   onError: (message: string) => void
+  onUndo: (entry: { label: string; run: () => Promise<void> }) => void
 }
 
 interface ActiveFile {
@@ -18,7 +19,7 @@ interface ActiveFile {
   label: string
 }
 
-export function WorkingPanel({ dir, status, identity, onRefresh, onCommitted, onError }: Props) {
+export function WorkingPanel({ dir, status, identity, onRefresh, onCommitted, onError, onUndo }: Props) {
   const [summary, setSummary] = useState('')
   const [description, setDescription] = useState('')
   const [active, setActive] = useState<ActiveFile | null>(null)
@@ -67,6 +68,13 @@ export function WorkingPanel({ dir, status, identity, onRefresh, onCommitted, on
       await api.stage(dir, paths)
       setActive(null)
       await onRefresh()
+      onUndo({
+        label: paths.length > 1 ? `暂存 ${paths.length} 个文件` : `暂存 ${paths[0]}`,
+        run: async () => {
+          await api.unstage(dir, paths)
+          await onRefresh()
+        },
+      })
     })
 
   const unstageFiles = (paths: string[]) =>
@@ -74,15 +82,30 @@ export function WorkingPanel({ dir, status, identity, onRefresh, onCommitted, on
       await api.unstage(dir, paths)
       setActive(null)
       await onRefresh()
+      onUndo({
+        label: paths.length > 1 ? `取消暂存 ${paths.length} 个文件` : `取消暂存 ${paths[0]}`,
+        run: async () => {
+          await api.stage(dir, paths)
+          await onRefresh()
+        },
+      })
     })
 
   const doCommit = () =>
     run(async () => {
+      const title = summary.trim()
       await api.commit(dir, summary, description)
       setSummary('')
       setDescription('')
       setActive(null)
       await onCommitted()
+      onUndo({
+        label: `提交「${title}」`,
+        run: async () => {
+          await api.resetTo(dir, 'HEAD~1', 'soft')
+          await onRefresh()
+        },
+      })
     })
 
   const saveIdentity = () =>

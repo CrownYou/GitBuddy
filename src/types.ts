@@ -111,6 +111,14 @@ export interface CredentialEntry {
   encrypted: boolean
 }
 
+/** 练习模式的一个关卡 */
+export interface PracticeLevel {
+  id: string
+  title: string
+  hint: string
+  done: boolean
+}
+
 export interface RepoSnapshot {
   repo: RepoInfo
   log: Commit[]

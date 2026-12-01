@@ -7,11 +7,26 @@ import { DetailPanel } from './components/DetailPanel'
 import { Dialog } from './components/Dialog'
 import { Sidebar } from './components/Sidebar'
 import { WorkingPanel } from './components/WorkingPanel'
-import type { Commit, CommitDetail, CredentialEntry, MergeAnalysis, RepoSnapshot } from './types'
+import type {
+  Commit,
+  CommitDetail,
+  CredentialEntry,
+  MergeAnalysis,
+  PracticeLevel,
+  RepoSnapshot,
+} from './types'
 
 const LAST_REPO_KEY = 'gitbuddy:lastRepo'
 
 type RightTab = 'changes' | 'commit'
+
+/** 一次可撤销的操作 */
+interface UndoEntry {
+  id: string
+  label: string
+  destructive?: boolean
+  run: () => Promise<void>
+}
 
 type BranchDialog =
   | { kind: 'create' }
@@ -21,6 +36,8 @@ type BranchDialog =
   | { kind: 'abort' }
   | { kind: 'clone' }
   | { kind: 'auth' }
+  | { kind: 'practice' }
+  | { kind: 'undo' }
   | null
 
 export default function App() {
@@ -53,6 +70,10 @@ export default function App() {
   const [authUser, setAuthUser] = useState('')
   const [authToken, setAuthToken] = useState('')
   const [credentials, setCredentials] = useState<CredentialEntry[]>([])
+
+  const [undoStack, setUndoStack] = useState<UndoEntry[]>([])
+  const [practiceLevels, setPracticeLevels] = useState<PracticeLevel[]>([])
+  const [practicePath, setPracticePath] = useState('')
 
   const dir = snapshot?.repo.toplevel ?? null
   const changedCount = snapshot ? snapshot.status.files.length : 0
@@ -90,6 +111,16 @@ export default function App() {
   const refreshSnapshot = useCallback(async () => {
     await reload(false)
   }, [reload])
+
+  /** 记一条可撤销的操作，最多留 20 条 */
+  const pushUndo = useCallback((entry: Omit<UndoEntry, 'id'>) => {
+    setUndoStack((prev) =>
+      [
+        { ...entry, id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}` },
+        ...prev,
+      ].slice(0, 20),
+    )
+  }, [])
 
   const openDir = useCallback(async (target: string) => {
     setBusy(true)
@@ -188,10 +219,20 @@ export default function App() {
   const handleSwitchBranch = useCallback(
     async (name: string) => {
       if (!dir) return
+      const previous = snapshot?.status.branch
       setBusy(true)
       try {
         await api.switchBranch(dir, name)
         await reload(true)
+        if (previous) {
+          pushUndo({
+            label: `切换到 ${name}`,
+            run: async () => {
+              await api.switchBranch(dir, previous)
+              await reload(true)
+            },
+          })
+        }
         setFlash(`已切换到 ${name}`)
       } catch (err) {
         setError(toMessage(err))
@@ -199,7 +240,7 @@ export default function App() {
         setBusy(false)
       }
     },
-    [dir, reload],
+    [dir, reload, snapshot, pushUndo],
   )
 
   const handleCreateBranch = useCallback(async () => {
@@ -212,30 +253,47 @@ export default function App() {
       setDialog(null)
       setNewBranch('')
       await reload(true)
+      pushUndo({
+        label: `新建分支 ${name}`,
+        run: async () => {
+          await api.deleteBranch(dir, name, true)
+          await reload(true)
+        },
+      })
       setFlash(switchAfterCreate ? `已创建并切换到 ${name}` : `已创建分支 ${name}`)
     } catch (err) {
       setError(toMessage(err))
     } finally {
       setBusy(false)
     }
-  }, [dir, newBranch, switchAfterCreate, reload])
+  }, [dir, newBranch, switchAfterCreate, reload, pushUndo])
 
   const handleDeleteBranch = useCallback(async () => {
     if (!dir || dialog?.kind !== 'delete') return
     const name = dialog.name
+    const target = snapshot?.branches.find((branch) => branch.name === name)
     setBusy(true)
     try {
       await api.deleteBranch(dir, name, forceDelete)
       setDialog(null)
       setForceDelete(false)
       await reload(true)
+      if (target?.hash) {
+        pushUndo({
+          label: `删除分支 ${name}`,
+          run: async () => {
+            await api.createBranch(dir, name, { from: target.hash, switch: false })
+            await reload(true)
+          },
+        })
+      }
       setFlash(`已删除分支 ${name}`)
     } catch (err) {
       setError(toMessage(err))
     } finally {
       setBusy(false)
     }
-  }, [dir, dialog, forceDelete, reload])
+  }, [dir, dialog, forceDelete, reload, snapshot, pushUndo])
 
   const handleCheckoutRemote = useCallback(async () => {
     if (!dir || dialog?.kind !== 'remote') return
@@ -295,13 +353,26 @@ export default function App() {
         } else {
           setFlash(`已合并 ${branch}，图上多了一个合并提交`)
         }
+        if (result.merged) {
+          const before = await api.revParse(dir, 'ORIG_HEAD')
+          if (before) {
+            pushUndo({
+              label: `合并 ${branch}`,
+              destructive: true,
+              run: async () => {
+                await api.resetTo(dir, before, 'hard')
+                await reload(true)
+              },
+            })
+          }
+        }
       } catch (err) {
         setError(toMessage(err))
       } finally {
         setBusy(false)
       }
     },
-    [dir, dialog, noFf, reload],
+    [dir, dialog, noFf, reload, pushUndo],
   )
 
   const handleMergeCompleted = useCallback(async () => {
@@ -311,11 +382,22 @@ export default function App() {
       setSnapshot(snap)
       setSelected(snap.log[0] ?? null)
       setTab('commit')
+      const before = await api.revParse(dir, 'ORIG_HEAD')
+      if (before) {
+        pushUndo({
+          label: '完成合并',
+          destructive: true,
+          run: async () => {
+            await api.resetTo(dir, before, 'hard')
+            await reload(true)
+          },
+        })
+      }
       setFlash('合并完成，图上多了一个合并提交')
     } catch (err) {
       setError(toMessage(err))
     }
-  }, [dir])
+  }, [dir, pushUndo, reload])
 
   const handleAbortMerge = useCallback(async () => {
     if (!dir) return
@@ -424,6 +506,108 @@ export default function App() {
     }
   }, [cloneUrl, cloneParent, cloneName, openDir, openAuth])
 
+  /* -------------------------------------------------------------- 撤销 */
+
+  const runUndo = useCallback(async () => {
+    const entry = undoStack[0]
+    if (!entry) return
+    setBusy(true)
+    try {
+      await entry.run()
+      setUndoStack((prev) => prev.slice(1))
+      setDialog(null)
+      await reload(true)
+      setFlash(`已撤销：${entry.label}`)
+    } catch (err) {
+      setError(toMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }, [undoStack, reload])
+
+  const requestUndo = useCallback(() => {
+    const entry = undoStack[0]
+    if (!entry) return
+    if (entry.destructive) setDialog({ kind: 'undo' })
+    else void runUndo()
+  }, [undoStack, runUndo])
+
+  /* -------------------------------------------------------------- 练习 */
+
+  const loadPractice = useCallback(async (dir: string) => {
+    try {
+      setPracticeLevels(await api.practiceCheck(dir))
+    } catch {
+      setPracticeLevels([])
+    }
+  }, [])
+
+  useEffect(() => {
+    if (dialog?.kind !== 'practice') return
+    let alive = true
+    api
+      .practiceDir()
+      .then(async (dir) => {
+        if (!alive) return
+        setPracticePath(dir)
+        try {
+          const levels = await api.practiceCheck(dir)
+          if (alive) setPracticeLevels(levels)
+        } catch {
+          if (alive) setPracticeLevels([])
+        }
+      })
+      .catch(() => setPracticeLevels([]))
+    return () => {
+      alive = false
+    }
+  }, [dialog])
+
+  const startPractice = useCallback(
+    async (reset: boolean) => {
+      setBusy(true)
+      try {
+        const dir = practicePath || (await api.practiceDir())
+        let target = dir
+        if (reset) {
+          const result = await api.practiceReset(dir)
+          target = result.dir
+        } else {
+          try {
+            await api.practiceCheck(dir)
+          } catch {
+            const result = await api.practiceCreate()
+            target = result.dir
+          }
+        }
+        setPracticePath(target)
+        await openDir(target)
+        await loadPractice(target)
+        setFlash(reset ? '练习仓库已重置' : '练习仓库已就绪')
+      } catch (err) {
+        setError(toMessage(err))
+      } finally {
+        setBusy(false)
+      }
+    },
+    [practicePath, openDir, loadPractice],
+  )
+
+  const prepareConflictScenario = useCallback(async () => {
+    setBusy(true)
+    try {
+      const dir = practicePath || (await api.practiceDir())
+      const result = await api.practicePrepareConflict(dir)
+      if (dir === snapshot?.repo.toplevel) await reload(true)
+      await loadPractice(dir)
+      setFlash(result.created ? '冲突场景准备好了：把 conflict/demo 合并进 main' : '冲突场景已经存在了')
+    } catch (err) {
+      setError(toMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }, [practicePath, snapshot, reload, loadPractice])
+
   const layout = useMemo(() => layoutGraph(snapshot?.log ?? []), [snapshot])
   const selectedHash = selected?.hash ?? null
 
@@ -445,6 +629,23 @@ export default function App() {
           </div>
         )}
         <div className="header-actions">
+          <button
+            type="button"
+            className="btn btn-ghost"
+            disabled={undoStack.length === 0 || busy}
+            title={undoStack[0] ? `撤销：${undoStack[0].label}` : '还没有可撤销的操作'}
+            onClick={requestUndo}
+          >
+            撤销{undoStack.length > 0 ? ` ${undoStack.length}` : ''}
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            title="在沙盒仓库里练手"
+            onClick={() => setDialog({ kind: 'practice' })}
+          >
+            练习
+          </button>
           <button
             type="button"
             className="btn btn-ghost"
@@ -565,6 +766,7 @@ export default function App() {
                     onRefresh={refreshSnapshot}
                     onCommitted={handleCommitted}
                     onError={(message) => setError(message)}
+                    onUndo={pushUndo}
                   />
                 ) : (
                   <DetailPanel
@@ -907,6 +1109,87 @@ export default function App() {
               ))}
             </div>
           )}
+        </Dialog>
+      )}
+
+      {dialog?.kind === 'practice' && (
+        <Dialog
+          title="练习模式"
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <button
+                type="button"
+                className="btn"
+                disabled={busy}
+                onClick={() => void loadPractice(practicePath)}
+              >
+                刷新进度
+              </button>
+              <button type="button" className="btn" disabled={busy} onClick={() => void startPractice(true)}>
+                重置练习仓库
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={busy}
+                onClick={() => void startPractice(false)}
+              >
+                打开练习仓库
+              </button>
+            </>
+          }
+        >
+          <p className="modal-tip">
+            练习仓库在 <code>{practicePath || '文档\\GitBuddy练习'}</code>，随便折腾，坏了就重置。
+            所有关卡都按仓库的<strong>真实状态</strong>判定，换个做法也能过。
+          </p>
+
+          <ol className="level-list">
+            {practiceLevels.length === 0 && <li className="empty">还没有练习仓库，点「打开练习仓库」会新建一个。</li>}
+            {practiceLevels.map((level, index) => (
+              <li key={level.id} className={level.done ? 'is-done' : ''}>
+                <span className="level-mark">{level.done ? '✓' : index + 1}</span>
+                <div className="level-text">
+                  <div className="level-title">{level.title}</div>
+                  {!level.done && <div className="level-hint">{level.hint}</div>}
+                </div>
+              </li>
+            ))}
+          </ol>
+
+          <button
+            type="button"
+            className="btn btn-small"
+            disabled={busy}
+            onClick={() => void prepareConflictScenario()}
+          >
+            准备冲突场景（造一对改同一行的分支）
+          </button>
+        </Dialog>
+      )}
+
+      {dialog?.kind === 'undo' && undoStack[0] && (
+        <Dialog
+          title="撤销操作"
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <button type="button" className="btn" onClick={() => setDialog(null)}>
+                取消
+              </button>
+              <button type="button" className="btn btn-danger" disabled={busy} onClick={() => void runUndo()}>
+                确认撤销
+              </button>
+            </>
+          }
+        >
+          <p className="modal-tip">
+            要撤销的是：<strong>{undoStack[0].label}</strong>
+          </p>
+          <p className="modal-tip">
+            这一步会执行 <code>git reset --hard</code>，工作区里没提交的改动会一起丢掉，撤销之后无法再恢复。
+          </p>
         </Dialog>
       )}
 

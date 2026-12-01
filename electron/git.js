@@ -401,6 +401,46 @@ async function commitPatch(dir, sha, file) {
   return stdout
 }
 
+/* ---------------------------------------------------------------- 撤销支撑 */
+
+async function revParse(dir, ref) {
+  const result = await runResult(['rev-parse', '--verify', '--quiet', ref], dir)
+  return result.code === 0 ? result.stdout.trim() : ''
+}
+
+/**
+ * 把当前分支重置到某个提交。
+ *  - soft : 只动 HEAD，改动留在工作区（撤销提交用的就是它，最安全）
+ *  - hard : 连工作区一起丢（只用于撤销合并，必须二次确认）
+ */
+async function resetTo(dir, target, mode = 'soft') {
+  if (!target) throw new Error('没有可以回退的目标提交。')
+  await run(['reset', `--${mode}`, target], dir)
+  return { target, mode }
+}
+
+/**
+ * 一次合并提交里，两个父提交是否改到了同一批文件（说明很可能解决过冲突）。
+ */
+async function mergeEvidence(dir) {
+  const result = await runResult(['log', '--merges', '--format=%H %P', '-n', '20'], dir)
+  if (result.code !== 0) return false
+
+  for (const line of result.stdout.split('\n')) {
+    const parts = line.trim().split(' ').filter(Boolean)
+    if (parts.length < 3) continue
+    const [, first, second] = parts
+    const base = (await tryRun(['merge-base', first, second], dir, '')).trim()
+    if (!base) continue
+    const changed = async (from, to) =>
+      (await tryRun(['diff', '--name-only', from, to], dir, '')).split('\n').filter(Boolean)
+    const left = new Set(await changed(base, first))
+    const right = await changed(base, second)
+    if (right.some((file) => left.has(file))) return true
+  }
+  return false
+}
+
 /* ---------------------------------------------------------------- 远程 */
 
 /** 从远程地址里取主机名，兼容 https://host/a/b.git 和 git@host:a/b.git */
@@ -884,4 +924,8 @@ module.exports = {
   fetchRemote,
   pullRemote,
   pushBranch,
+  revParse,
+  resetTo,
+  mergeEvidence,
+  run,
 }

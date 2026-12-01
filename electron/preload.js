@@ -52,4 +52,11 @@ contextBridge.exposeInMainWorld('gitbuddy', {
   credentialsSave: (host, username, token) => invoke('credentialsSave', host, username, token),
   credentialsRemove: (host) => invoke('credentialsRemove', host),
   secretsAvailable: () => invoke('secretsAvailable'),
+  practiceDir: () => invoke('practiceDir'),
+  practiceCreate: () => invoke('practiceCreate'),
+  practiceReset: (dir) => invoke('practiceReset', dir),
+  practicePrepareConflict: (dir) => invoke('practicePrepareConflict', dir),
+  practiceCheck: (dir) => invoke('practiceCheck', dir),
+  resetTo: (dir, target, mode) => invoke('resetTo', dir, target, mode),
+  revParse: (dir, ref) => invoke('revParse', dir, ref),
 })

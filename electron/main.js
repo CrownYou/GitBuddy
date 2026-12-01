@@ -5,6 +5,7 @@ const path = require('node:path')
 const fs = require('node:fs')
 const git = require('./git')
 const secrets = require('./secrets')
+const practice = require('./practice')
 
 const argv = process.argv.slice(1)
 const argValue = (name) => {
@@ -157,6 +158,29 @@ handle('credentialsList', () => secrets.list())
 handle('credentialsSave', (host, username, token) => secrets.save(host, username, token))
 handle('credentialsRemove', (host) => secrets.remove(host))
 handle('secretsAvailable', () => secrets.encryptionAvailable())
+
+/* ---------------------------------------------------------------- 练习 */
+
+handle('practiceDir', () => practice.defaultDir(app.getPath('documents')))
+
+handle('practiceCreate', async () => {
+  const dir = practice.defaultDir(app.getPath('documents'))
+  await practice.buildPracticeRepo(dir)
+  return { dir, snapshot: await git.openRepo(dir) }
+})
+
+handle('practiceReset', async (dir) => {
+  await practice.buildPracticeRepo(dir)
+  return { dir, snapshot: await git.openRepo(dir) }
+})
+
+handle('practicePrepareConflict', (dir) => practice.prepareConflict(dir))
+handle('practiceCheck', (dir) => practice.checkLevels(dir))
+
+/* ---------------------------------------------------------------- 撤销 */
+
+handle('resetTo', (dir, target, mode) => git.resetTo(dir, target, mode))
+handle('revParse', (dir, ref) => git.revParse(dir, ref))
 
 app.whenReady().then(() => {
   createWindow()
