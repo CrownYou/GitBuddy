@@ -1,4 +1,9 @@
 * text=auto eol=lf
+
+# Windows 批处理必须是 CRLF，否则 cmd 会把文件当成一行解析
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
 *.png binary
 *.jpg binary
 *.ico binary
