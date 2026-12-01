@@ -2,11 +2,14 @@ import type {
   BranchInfo,
   Commit,
   CommitDetail,
+  ConflictStages,
+  ConflictStrategy,
   DiffMode,
   EnvInfo,
   Identity,
   MergeAnalysis,
   RepoSnapshot,
+  RepoState,
   RepoStatus,
 } from './types'
 
@@ -38,8 +41,17 @@ interface GitBuddyBridge {
   mergeBranch(
     dir: string,
     branch: string,
-    options?: { noFf?: boolean },
+    options?: { noFf?: boolean; allowConflicts?: boolean },
   ): Promise<MergeAnalysis>
+  repoState(dir: string): Promise<RepoState>
+  conflictStages(dir: string, file: string): Promise<ConflictStages>
+  resolveConflict(
+    dir: string,
+    file: string,
+    strategy: ConflictStrategy,
+  ): Promise<{ file: string; strategy: string; removed?: boolean }>
+  completeMerge(dir: string, message: string): Promise<{ output: string }>
+  abortMerge(dir: string): Promise<{ aborted: boolean }>
 }
 
 declare global {
@@ -87,6 +99,12 @@ export const api = {
   switchBranch: (dir: string, name: string) => needBridge().switchBranch(dir, name),
   checkoutRemote: (dir: string, ref: string) => needBridge().checkoutRemote(dir, ref),
   mergeAnalysis: (dir: string, branch: string) => needBridge().mergeAnalysis(dir, branch),
-  mergeBranch: (dir: string, branch: string, options?: { noFf?: boolean }) =>
+  mergeBranch: (dir: string, branch: string, options?: { noFf?: boolean; allowConflicts?: boolean }) =>
     needBridge().mergeBranch(dir, branch, options),
+  repoState: (dir: string) => needBridge().repoState(dir),
+  conflictStages: (dir: string, file: string) => needBridge().conflictStages(dir, file),
+  resolveConflict: (dir: string, file: string, strategy: ConflictStrategy) =>
+    needBridge().resolveConflict(dir, file, strategy),
+  completeMerge: (dir: string, message: string) => needBridge().completeMerge(dir, message),
+  abortMerge: (dir: string) => needBridge().abortMerge(dir),
 }

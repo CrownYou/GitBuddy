@@ -376,6 +376,113 @@ async function commitPatch(dir, sha, file) {
   return stdout
 }
 
+/* ------------------------------------------------------------ 冲突解决 */
+
+/** 正在合并时返回 MERGE_HEAD 的提交号，否则 null */
+async function mergeHead(dir) {
+  const result = await runResult(['rev-parse', '--verify', '--quiet', 'MERGE_HEAD'], dir)
+  return result.code === 0 ? result.stdout.trim() : null
+}
+
+async function conflictedFiles(dir) {
+  const result = await runResult(['diff', '--name-only', '--diff-filter=U', '-z'], dir)
+  return result.stdout.split('\0').filter(Boolean)
+}
+
+async function repoState(dir) {
+  const head = await mergeHead(dir)
+  const conflicted = head ? await conflictedFiles(dir) : []
+  let defaultMessage = ''
+  if (head) {
+    const mergeMsgPath = (await tryRun(['rev-parse', '--git-path', 'MERGE_MSG'], dir, '')).trim()
+    if (mergeMsgPath) {
+      try {
+        defaultMessage = fs.readFileSync(path.resolve(dir, mergeMsgPath), 'utf8').split('\n')[0].trim()
+      } catch {
+        defaultMessage = ''
+      }
+    }
+  }
+  return { merging: Boolean(head), mergeHead: head, conflicted, defaultMessage }
+}
+
+/**
+ * 取冲突文件的三份内容：共同祖先(:1)、我的(:2)、他的(:3)。
+ * 工作区里的文件此时带着 <<<<<<< 标记，也一起返回。
+ */
+async function conflictStages(dir, file) {
+  const read = async (stage) => {
+    const result = await runResult(['show', `:${stage}:${file}`], dir)
+    return result.code === 0 ? result.stdout : null
+  }
+  const [base, ours, theirs] = await Promise.all([read(1), read(2), read(3)])
+  let working = ''
+  try {
+    working = fs.readFileSync(path.join(dir, file), 'utf8')
+  } catch {
+    working = ''
+  }
+  return { file, base, ours, theirs, working }
+}
+
+/**
+ * 解决一个冲突文件。
+ *  - ours   : 这个文件完全用我这边的版本
+ *  - theirs : 完全用他那边的版本
+ *  - both   : 两个版本都保留（先我的，后他的）
+ *  - working: 用户自己在外部编辑过了，直接把当前工作区内容标记为已解决
+ */
+async function resolveConflict(dir, file, strategy) {
+  if (strategy === 'working') {
+    await run(['add', '--', file], dir)
+    return { file, strategy }
+  }
+
+  if (strategy === 'ours' || strategy === 'theirs') {
+    const result = await runResult(['checkout', `--${strategy}`, '--', file], dir)
+    if (result.code !== 0) {
+      // 一边删了文件时 checkout --ours/--theirs 会失败，退回 rm
+      await run(['rm', '--', file], dir)
+      return { file, strategy, removed: true }
+    }
+    await run(['add', '--', file], dir)
+    return { file, strategy }
+  }
+
+  if (strategy === 'both') {
+    const stages = await conflictStages(dir, file)
+    const parts = [stages.ours, stages.theirs].filter((value) => value !== null)
+    if (parts.length === 0) throw new Error('这个文件两边都已经删除了，没有内容可以保留。')
+    const content = parts.map((text) => text.replace(/\n*$/, '\n')).join('')
+    fs.writeFileSync(path.join(dir, file), content, 'utf8')
+    await run(['add', '--', file], dir)
+    return { file, strategy }
+  }
+
+  throw new Error(`不认识的解决方式：${strategy}`)
+}
+
+async function completeMerge(dir, message) {
+  const title = (message || '').trim()
+  if (title) {
+    const file = path.join(os.tmpdir(), `gitbuddy-merge-${process.pid}-${Date.now()}.txt`)
+    fs.writeFileSync(file, `${title}\n`, 'utf8')
+    try {
+      const { stdout } = await run(['commit', '-F', file], dir)
+      return { output: stdout.trim() }
+    } finally {
+      fs.rmSync(file, { force: true })
+    }
+  }
+  const { stdout } = await run(['commit', '--no-edit'], dir)
+  return { output: stdout.trim() }
+}
+
+async function abortMerge(dir) {
+  await run(['merge', '--abort'], dir)
+  return { aborted: true }
+}
+
 /* ---------------------------------------------------------------- 合并 */
 
 /**
@@ -425,9 +532,9 @@ async function mergeBranch(dir, branch, options = {}) {
     return { ...analysis, merged: false, message: '当前分支已经包含了这个分支的全部提交，不需要合并。' }
   }
 
-  if (analysis.conflicts.length > 0) {
+  if (analysis.conflicts.length > 0 && !options.allowConflicts) {
     const error = new Error(
-      `合并会在这 ${analysis.conflicts.length} 个文件里冲突：\n${analysis.conflicts.join('\n')}\n\n冲突解决还没做，先别合。`,
+      `合并会在这 ${analysis.conflicts.length} 个文件里冲突：\n${analysis.conflicts.join('\n')}`,
     )
     error.code = 'MERGE_CONFLICT'
     error.conflicts = analysis.conflicts
@@ -438,12 +545,24 @@ async function mergeBranch(dir, branch, options = {}) {
   if (options.noFf) args.push('--no-ff')
   args.push(branch)
 
-  const { stdout } = await run(args, dir)
+  const result = await runResult(args, dir)
+  if (result.code !== 0) {
+    // 带着冲突进入合并状态：不是失败，是「需要人来裁决」
+    const state = await repoState(dir)
+    if (state.merging) {
+      return { ...analysis, merged: false, conflicted: true, conflicts: state.conflicted }
+    }
+    const error = new Error(withHint(result.stderr || result.stdout || 'git merge 失败'))
+    error.exitCode = result.code
+    throw error
+  }
+
   return {
     ...analysis,
     merged: true,
+    conflicted: false,
     fastForward: analysis.fastForward && !options.noFf,
-    output: stdout.trim(),
+    output: result.stdout.trim(),
   }
 }
 
@@ -501,14 +620,15 @@ async function openRepo(dir) {
   if (!(await isRepo(dir))) {
     throw new Error('这个文件夹不是 Git 仓库（里面没有 .git 目录）。请选择仓库根目录，或者先用「新建练习仓库」创建一个。')
   }
-  const [info, logEntries, statusInfo, refs, who] = await Promise.all([
+  const [info, logEntries, statusInfo, refs, who, state] = await Promise.all([
     repoInfo(dir),
     log(dir),
     status(dir),
     branches(dir),
     identity(dir),
+    repoState(dir),
   ])
-  return { repo: info, log: logEntries, status: statusInfo, branches: refs, identity: who }
+  return { repo: info, log: logEntries, status: statusInfo, branches: refs, identity: who, state }
 }
 
 /* -------------------------------------------------------------- 写操作 */
@@ -625,4 +745,9 @@ module.exports = {
   checkoutRemote,
   mergeAnalysis,
   mergeBranch,
+  repoState,
+  conflictStages,
+  resolveConflict,
+  completeMerge,
+  abortMerge,
 }

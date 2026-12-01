@@ -105,6 +105,11 @@ handle('switchBranch', (dir, name) => git.switchTo(dir, name))
 handle('checkoutRemote', (dir, ref) => git.checkoutRemote(dir, ref))
 handle('mergeAnalysis', (dir, branch) => git.mergeAnalysis(dir, branch))
 handle('mergeBranch', (dir, branch, options) => git.mergeBranch(dir, branch, options))
+handle('repoState', (dir) => git.repoState(dir))
+handle('conflictStages', (dir, file) => git.conflictStages(dir, file))
+handle('resolveConflict', (dir, file, strategy) => git.resolveConflict(dir, file, strategy))
+handle('completeMerge', (dir, message) => git.completeMerge(dir, message))
+handle('abortMerge', (dir) => git.abortMerge(dir))
 
 app.whenReady().then(() => {
   createWindow()

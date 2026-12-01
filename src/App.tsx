@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, initialRepo } from './api'
 import { layoutGraph } from './graph'
 import { CommitGraph } from './components/CommitGraph'
+import { ConflictPanel } from './components/ConflictPanel'
 import { DetailPanel } from './components/DetailPanel'
 import { Dialog } from './components/Dialog'
 import { Sidebar } from './components/Sidebar'
@@ -17,6 +18,7 @@ type BranchDialog =
   | { kind: 'delete'; name: string }
   | { kind: 'remote'; ref: string }
   | { kind: 'merge'; branch: string }
+  | { kind: 'abort' }
   | null
 
 export default function App() {
@@ -263,27 +265,62 @@ export default function App() {
     }
   }, [dialog, dir])
 
-  const handleMerge = useCallback(async () => {
-    if (!dir || dialog?.kind !== 'merge') return
-    const branch = dialog.branch
+  const handleMerge = useCallback(
+    async (allowConflicts: boolean) => {
+      if (!dir || dialog?.kind !== 'merge') return
+      const branch = dialog.branch
+      setBusy(true)
+      try {
+        const result = await api.mergeBranch(dir, branch, { noFf, allowConflicts })
+        setDialog(null)
+        await reload(true)
+        if (result.conflicted) {
+          setFlash('合并停在冲突状态，右边逐个选一下版本')
+          return
+        }
+        if (!result.merged) {
+          setFlash(result.message || '没有需要合并的内容')
+        } else if (result.fastForward) {
+          setFlash(`已快进合并 ${branch}，历史保持一条直线`)
+        } else {
+          setFlash(`已合并 ${branch}，图上多了一个合并提交`)
+        }
+      } catch (err) {
+        setError(toMessage(err))
+      } finally {
+        setBusy(false)
+      }
+    },
+    [dir, dialog, noFf, reload],
+  )
+
+  const handleMergeCompleted = useCallback(async () => {
+    if (!dir) return
+    try {
+      const snap = await api.openRepo(dir)
+      setSnapshot(snap)
+      setSelected(snap.log[0] ?? null)
+      setTab('commit')
+      setFlash('合并完成，图上多了一个合并提交')
+    } catch (err) {
+      setError(toMessage(err))
+    }
+  }, [dir])
+
+  const handleAbortMerge = useCallback(async () => {
+    if (!dir) return
     setBusy(true)
     try {
-      const result = await api.mergeBranch(dir, branch, { noFf })
+      await api.abortMerge(dir)
       setDialog(null)
       await reload(true)
-      if (!result.merged) {
-        setFlash(result.message || '没有需要合并的内容')
-      } else if (result.fastForward) {
-        setFlash(`已快进合并 ${branch}，历史保持一条直线`)
-      } else {
-        setFlash(`已合并 ${branch}，图上多了一个合并提交`)
-      }
+      setFlash('已中止合并，仓库回到合并前的样子')
     } catch (err) {
       setError(toMessage(err))
     } finally {
       setBusy(false)
     }
-  }, [dir, dialog, noFf, reload])
+  }, [dir, reload])
 
   const layout = useMemo(() => layoutGraph(snapshot?.log ?? []), [snapshot])
   const selectedHash = selected?.hash ?? null
@@ -362,40 +399,53 @@ export default function App() {
           </section>
 
           <aside className="detail">
-            <div className="panel-tabs">
-              <button
-                type="button"
-                className={`panel-tab${tab === 'changes' ? ' is-active' : ''}`}
-                onClick={() => setTab('changes')}
-              >
-                改动
-                {changedCount > 0 && <em>{changedCount}</em>}
-              </button>
-              <button
-                type="button"
-                className={`panel-tab${tab === 'commit' ? ' is-active' : ''}`}
-                onClick={() => setTab('commit')}
-              >
-                提交详情
-              </button>
-            </div>
-
-            {tab === 'changes' ? (
-              <WorkingPanel
+            {snapshot.state.merging ? (
+              <ConflictPanel
                 dir={snapshot.repo.toplevel}
-                status={snapshot.status}
-                identity={snapshot.identity}
+                state={snapshot.state}
                 onRefresh={refreshSnapshot}
-                onCommitted={handleCommitted}
+                onCompleted={handleMergeCompleted}
+                onAbort={() => setDialog({ kind: 'abort' })}
                 onError={(message) => setError(message)}
               />
             ) : (
-              <DetailPanel
-                detail={detail}
-                activeFile={activeFile}
-                patch={patch}
-                onSelectFile={setActiveFile}
-              />
+              <>
+                <div className="panel-tabs">
+                  <button
+                    type="button"
+                    className={`panel-tab${tab === 'changes' ? ' is-active' : ''}`}
+                    onClick={() => setTab('changes')}
+                  >
+                    改动
+                    {changedCount > 0 && <em>{changedCount}</em>}
+                  </button>
+                  <button
+                    type="button"
+                    className={`panel-tab${tab === 'commit' ? ' is-active' : ''}`}
+                    onClick={() => setTab('commit')}
+                  >
+                    提交详情
+                  </button>
+                </div>
+
+                {tab === 'changes' ? (
+                  <WorkingPanel
+                    dir={snapshot.repo.toplevel}
+                    status={snapshot.status}
+                    identity={snapshot.identity}
+                    onRefresh={refreshSnapshot}
+                    onCommitted={handleCommitted}
+                    onError={(message) => setError(message)}
+                  />
+                ) : (
+                  <DetailPanel
+                    detail={detail}
+                    activeFile={activeFile}
+                    patch={patch}
+                    onSelectFile={setActiveFile}
+                  />
+                )}
+              </>
             )}
           </aside>
         </main>
@@ -515,18 +565,17 @@ export default function App() {
               </button>
               <button
                 type="button"
-                className="btn btn-primary"
+                className={`btn ${(mergeInfo.analysis?.conflicts.length ?? 0) > 0 ? 'btn-danger' : 'btn-primary'}`}
                 disabled={
                   busy ||
                   mergeInfo.loading ||
                   Boolean(mergeInfo.error) ||
                   !mergeInfo.analysis ||
-                  mergeInfo.analysis.upToDate ||
-                  mergeInfo.analysis.conflicts.length > 0
+                  mergeInfo.analysis.upToDate
                 }
-                onClick={handleMerge}
+                onClick={() => void handleMerge((mergeInfo.analysis?.conflicts.length ?? 0) > 0)}
               >
-                合并
+                {(mergeInfo.analysis?.conflicts.length ?? 0) > 0 ? '仍然合并' : '合并'}
               </button>
             </>
           }
@@ -556,13 +605,13 @@ export default function App() {
 
               {mergeInfo.analysis.conflicts.length > 0 && (
                 <div className="merge-state is-bad">
-                  这 {mergeInfo.analysis.conflicts.length} 个文件会冲突，现在还不能在界面里解决：
+                  这 {mergeInfo.analysis.conflicts.length} 个文件会冲突，Git 不知道该听谁的：
                   <ul className="conflict-list">
                     {mergeInfo.analysis.conflicts.map((file) => (
                       <li key={file}>{file}</li>
                     ))}
                   </ul>
-                  先手动处理，或者换个时间再合。
+                  点「仍然合并」后，右边会出现冲突解决面板，逐个文件选一个版本。
                 </div>
               )}
 
@@ -578,6 +627,28 @@ export default function App() {
             <input type="checkbox" checked={noFf} onChange={(event) => setNoFf(event.target.checked)} />
             总是生成合并提交（--no-ff，图上会多一条弯线）
           </label>
+        </Dialog>
+      )}
+
+      {dialog?.kind === 'abort' && (
+        <Dialog
+          title="中止合并"
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <button type="button" className="btn" onClick={() => setDialog(null)}>
+                继续解决
+              </button>
+              <button type="button" className="btn btn-danger" disabled={busy} onClick={handleAbortMerge}>
+                中止合并
+              </button>
+            </>
+          }
+        >
+          <p className="modal-tip">
+            会执行 <code>git merge --abort</code>，把所有文件恢复到合并之前的样子。
+            你刚才在冲突里做的选择和手动改动都会丢掉。
+          </p>
         </Dialog>
       )}
 

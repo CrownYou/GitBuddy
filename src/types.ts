@@ -75,12 +75,33 @@ export interface Identity {
   ready: boolean
 }
 
+/** 仓库当前是否卡在合并冲突里 */
+export interface RepoState {
+  merging: boolean
+  mergeHead: string | null
+  conflicted: string[]
+  /** 合并提交的默认说明，例如 "Merge branch 'feature/report'" */
+  defaultMessage: string
+}
+
+/** 冲突文件的三份内容 */
+export interface ConflictStages {
+  file: string
+  base: string | null
+  ours: string | null
+  theirs: string | null
+  working: string
+}
+
+export type ConflictStrategy = 'ours' | 'theirs' | 'both' | 'working'
+
 export interface RepoSnapshot {
   repo: RepoInfo
   log: Commit[]
   status: RepoStatus
   branches: BranchInfo[]
   identity: Identity
+  state: RepoState
 }
 
 /** 查看工作区差异时的三种来源 */
@@ -96,6 +117,8 @@ export interface MergeAnalysis {
   supported: boolean
   /** mergeBranch 之后才有 */
   merged?: boolean
+  /** 合并停在了冲突状态 */
+  conflicted?: boolean
   message?: string
   output?: string
 }

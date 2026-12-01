@@ -37,4 +37,9 @@ contextBridge.exposeInMainWorld('gitbuddy', {
   checkoutRemote: (dir, ref) => invoke('checkoutRemote', dir, ref),
   mergeAnalysis: (dir, branch) => invoke('mergeAnalysis', dir, branch),
   mergeBranch: (dir, branch, options) => invoke('mergeBranch', dir, branch, options),
+  repoState: (dir) => invoke('repoState', dir),
+  conflictStages: (dir, file) => invoke('conflictStages', dir, file),
+  resolveConflict: (dir, file, strategy) => invoke('resolveConflict', dir, file, strategy),
+  completeMerge: (dir, message) => invoke('completeMerge', dir, message),
+  abortMerge: (dir) => invoke('abortMerge', dir),
 })
