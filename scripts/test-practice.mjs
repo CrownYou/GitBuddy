@@ -125,6 +125,13 @@ check('撤销：初始三项都未完成', doneIds(state).length === 0, doneIds(
 
 write('src/main.c', 'int main(void) {\n    printf("DEBUG: 调试输出\\n");\n    return 0;\n}\n')
 await git.stage(dst, ['src/main.c'])
+state = await practice.checkScenario(dst)
+check(
+  '撤销：只暂存不撤销时第二项不通过（回归）',
+  !doneIds(state).includes('undo'),
+  doneIds(state).join(','),
+)
+
 await git.commit(dst, '临时加调试', '')
 state = await practice.checkScenario(dst)
 check('撤销：提交后第一项通过', doneIds(state).join(',') === 'commit', doneIds(state).join(','))

@@ -622,11 +622,10 @@ export default function App() {
   }, [undoStack, reload])
 
   const requestUndo = useCallback(() => {
-    const entry = undoStack[0]
-    if (!entry) return
-    if (entry.destructive) setDialog({ kind: 'undo' })
-    else void runUndo()
-  }, [undoStack, runUndo])
+    if (undoStack.length === 0) return
+    // 撤销是不可逆操作，哪怕是普通提交也先让用户看清要撤的是哪一步
+    setDialog({ kind: 'undo' })
+  }, [undoStack])
 
   /* -------------------------------------------------------------- 练习 */
 
@@ -1357,17 +1356,29 @@ export default function App() {
               <button type="button" className="btn" onClick={() => setDialog(null)}>
                 取消
               </button>
-              <button type="button" className="btn btn-danger" disabled={busy} onClick={() => void runUndo()}>
+              <button
+                type="button"
+                className={undoStack[0].destructive ? 'btn btn-danger' : 'btn btn-primary'}
+                disabled={busy}
+                onClick={() => void runUndo()}
+              >
                 确认撤销
               </button>
             </>
           }
         >
           <p className="modal-tip">
-            要撤销的是：<strong>{undoStack[0].label}</strong>
+            撤销最近的一步：<strong>{undoStack[0].label}</strong>
+            {undoStack.length > 1 && (
+              <span className="undo-stack-note">
+                （撤销栈里还有 {undoStack.length} 步，每点一次退一步）
+              </span>
+            )}
           </p>
           <p className="modal-tip">
-            这一步会执行 <code>git reset --hard</code>，工作区里没提交的改动会一起丢掉，撤销之后无法再恢复。
+            {undoStack[0].destructive
+              ? '这一步会执行 git reset --hard，工作区里没提交的改动会一起丢掉，撤销之后无法再恢复。'
+              : '这一步会执行 git reset --soft（或对应的反向操作），改动不会丢，会退回暂存区。'}
           </p>
         </Dialog>
       )}

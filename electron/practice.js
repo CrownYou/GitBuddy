@@ -454,7 +454,7 @@ const SCENARIOS = [
         id: 'undo',
         title: '用「撤销」把刚才那次提交退掉',
         why: '撤销提交 = `git reset --soft HEAD~1`：只把 HEAD 往回挪一格，提交没了，但改动原封不动退回暂存区。它和"把文件删了"完全是两回事——你的调试那一行还在。',
-        how: '点顶部「撤销」，选「提交「临时加调试」」那条，确认。然后看左栏：提交数回到 2，但「暂存区」里有 src/main.c。',
+        how: '点顶部「撤销」，弹框里会显示要撤销的是哪一步（就是你刚提交的那条），点「确认撤销」。然后看左栏：提交数回到 2，但「暂存区」里多了 src/main.c。',
         check: (ctx) =>
           ctx.log.length === 2 &&
           ctx.status.files.some((file) => file.x !== ' ' && file.x !== '?'),
@@ -661,12 +661,17 @@ async function checkScenario(dir) {
   const progress = readProgress(dir)
   let changed = false
   const tasks = []
+  // 关卡按顺序解锁：前一步没完成，后面的一律不算 —— 否则「撤销」这种
+  // 判定条件（提交数 + 暂存区有东西）会被"单纯暂存一下"提前满足。
+  let previousDone = true
   for (const task of scenario.tasks) {
     let auto = false
-    try {
-      auto = Boolean(await task.check(ctx))
-    } catch {
-      auto = false
+    if (previousDone) {
+      try {
+        auto = Boolean(await task.check(ctx))
+      } catch {
+        auto = false
+      }
     }
     const recorded = progress[task.id]
     // 一旦达标就记下来：像"撤销提交"这种操作，做完之后仓库状态又变回去了，
@@ -675,6 +680,7 @@ async function checkScenario(dir) {
       progress[task.id] = 'auto'
       changed = true
     }
+    const done = auto || recorded !== undefined
     tasks.push({
       id: task.id,
       title: task.title,
@@ -683,8 +689,9 @@ async function checkScenario(dir) {
       file: task.file || '',
       auto,
       manual: recorded === true,
-      done: auto || recorded !== undefined,
+      done,
     })
+    previousDone = done
   }
   if (changed) writeProgress(dir, progress)
 

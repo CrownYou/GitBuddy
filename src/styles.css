@@ -603,6 +603,11 @@ button {
   min-height: 0;
 }
 
+.undo-stack-note {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
 @media (max-width: 900px) {
   .practice-layout {
     grid-template-columns: 1fr;
