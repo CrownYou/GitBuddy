@@ -112,6 +112,15 @@ function resetDir(dir) {
   }
 }
 
+/** 给本地场景也接一个"假远程"：让学生随时看到"领先 N 个提交"，知道还有推送这回事 */
+async function attachFakeRemote(dir) {
+  const bare = remoteBarePath(dir)
+  fs.rmSync(bare, { recursive: true, force: true })
+  await git.run(['init', '--bare', '-b', 'main', bare, '--quiet'], dir)
+  await git.run(['remote', 'add', 'origin', bare], dir)
+  await git.run(['push', '-u', 'origin', 'main', '--quiet'], dir)
+}
+
 /* ------------------------------------------------------------------ 场景 */
 
 const SCENARIOS = [
@@ -187,20 +196,16 @@ const SCENARIOS = [
     tasks: [
       {
         id: 'edit',
-        title: '把 src/main.c 里的 TODO 补完',
+        title: '改一下 src/main.c（比如补完那条 TODO）',
         why: '提交之前得先有内容。真实的工作流永远是"先改代码，再提交"，不存在"先提交再改"。',
-        how: '用记事本或 VS Code 打开 src/main.c，把 `// TODO: 补完这里的说明` 改成一句正经注释，保存，然后回 GitBuddy 点右上角「刷新」。',
+        how: '用记事本或 VS Code 打开 src/main.c，把 `// TODO: 补完这里的说明` 改成一句正经注释（或者随便加一行也行），保存，然后回 GitBuddy 点右上角「刷新」。',
         file: 'src/main.c',
-        check: (ctx) => !ctx.readFile('src/main.c').includes('TODO: 补完这里的说明'),
-        stuck: (ctx) => {
-          const text = ctx.readFile('src/main.c')
-          if (!text.includes('TODO')) return ''
-          const line = text
-            .split('\n')
-            .find((item) => item.includes('TODO'))
-            ?.trim()
-          return `src/main.c 里还留着 TODO 那一行：${line || '// TODO: ...'}　—— 要求是把它**整行换掉**，不是往后加字。`
-        },
+        check: async (ctx) =>
+          (await ctx.headContent('src/main.c')) !== ctx.readFile('src/main.c').trim(),
+        stuck: async (ctx) =>
+          (await ctx.headContent('src/main.c')) === ctx.readFile('src/main.c').trim()
+            ? 'src/main.c 看起来还没改动过：打开它改点内容（把 TODO 换掉，或加一行注释），保存后点「刷新」。'
+            : '',
       },
       {
         id: 'commit-main',
@@ -719,8 +724,28 @@ async function buildScenario(dir, id) {
   const scenario = findScenario(id)
   resetDir(dir)
   await scenario.build(dir)
+
+  // 远程场景自己造好了 origin；其余场景补一个假远程，
+  // 让每一次提交都会显示"领先 N 个提交"——提醒学生提交之后还有推送这一步。
+  if (!(await hasOrigin(dir))) {
+    try {
+      await attachFakeRemote(dir)
+    } catch {
+      // 场景里没有提交（理论上不会发生）就跳过
+    }
+  }
+
   writeMarker(dir, id)
   return { dir, scenarioId: id }
+}
+
+async function hasOrigin(dir) {
+  try {
+    const info = await git.remoteInfo(dir)
+    return Boolean(info && info.url)
+  } catch {
+    return false
+  }
 }
 
 function scenarioOf(dir) {
@@ -806,6 +831,10 @@ async function checkScenario(dir) {
     async countRange(range) {
       return Number(await raw(['rev-list', '--count', range], '0'))
     },
+    /** HEAD 里某个文件的内容（用来判断"工作区到底改了没有"） */
+    async headContent(file) {
+      return raw(['show', `HEAD:${file.split(path.sep).join('/')}`])
+    },
     async headFiles() {
       const out = await raw(['show', '--name-only', '--format=', 'HEAD'])
       return out
@@ -883,6 +912,11 @@ function defaultDir(documentsPath) {
   return path.join(documentsPath, 'GitBuddy练习', '练习仓库')
 }
 
+/** 界面上展示用的相对位置，别甩一长串绝对路径给用户 */
+function dirLabel(documentsPath) {
+  return path.join('文档', 'GitBuddy练习', '练习仓库')
+}
+
 /** 远程场景用的「假服务器」：放在练习仓库旁边的一个裸仓库 */
 function remoteBarePath(dir) {
   return path.join(path.dirname(dir), 'GitBuddy远端.git')
@@ -894,5 +928,6 @@ module.exports = {
   checkScenario,
   scenarioOf,
   defaultDir,
+  dirLabel,
   markTask,
 }

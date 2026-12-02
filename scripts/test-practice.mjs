@@ -47,16 +47,20 @@ check('四层模型：三项全过', allDone(state), doneIds(state).join(','))
 /* 2. 第一次提交 */
 await practice.buildScenario(dst, 'first-commit')
 
-// 复现用户遇到的情况：只在 TODO 那一行后面加字，没有真正替换掉 TODO
-write('src/main.c', 'int main(void) {\n    // TODO: 补完这里的说明11\n    return 0;\n}\n')
 state = await practice.checkScenario(dst)
-const editStuck = state.tasks.find((t) => t.id === 'edit')
-check('第一次提交：留着 TODO 不算完成', editStuck.done === false, `done=${editStuck.done}`)
+const beforeEdit = state.tasks.find((t) => t.id === 'edit')
+check('第一次提交：文件没动时第一关不过', beforeEdit.done === false, `done=${beforeEdit.done}`)
 check(
   '第一次提交：没通过时给出"还差什么"',
-  editStuck.stuck.includes('TODO'),
-  editStuck.stuck,
+  beforeEdit.stuck.includes('还没改动'),
+  beforeEdit.stuck,
 )
+
+// 判定已放宽：只要文件内容变了就算完成（哪怕只在 TODO 后面加了字）
+write('src/main.c', 'int main(void) {\n    // TODO: 补完这里的说明11\n    return 0;\n}\n')
+state = await practice.checkScenario(dst)
+const editedTask = state.tasks.find((t) => t.id === 'edit')
+check('第一次提交：只要改了文件就算完成', editedTask.done === true, `done=${editedTask.done}`)
 
 write('src/main.c', 'int main(void) {\n    /* 程序入口，先打印菜单 */\n    return 0;\n}\n')
 await git.stage(dst, ['src/main.c'])

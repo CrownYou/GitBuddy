@@ -71,9 +71,14 @@ interface GitBuddyBridge {
   credentialsRemove(host: string): Promise<{ host: string }>
   secretsAvailable(): Promise<boolean>
   openExternal(url: string): Promise<boolean>
-  practiceDir(): Promise<string>
+  practiceDir(): Promise<{ dir: string; label: string }>
   practiceScenarios(): Promise<PracticeScenario[]>
-  practiceBuild(id: string): Promise<{ dir: string; scenarioId: string; snapshot: RepoSnapshot }>
+  practiceBuild(id: string): Promise<{
+    dir: string
+    label: string
+    scenarioId: string
+    snapshot: RepoSnapshot
+  }>
   practiceCheck(dir: string): Promise<PracticeState>
   practiceMark(
     dir: string,

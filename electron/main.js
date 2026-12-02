@@ -192,16 +192,28 @@ handle('openExternal', async (url) => {
 
 /* ---------------------------------------------------------------- 练习 */
 
-handle('practiceDir', () => practice.defaultDir(app.getPath('documents')))
+handle('practiceDir', () => {
+  const documents = app.getPath('documents')
+  return {
+    dir: practice.defaultDir(documents),
+    label: practice.dirLabel(documents),
+  }
+})
 
 handle('practiceScenarios', () => practice.listScenarios())
 
 handle('practiceBuild', async (id) => {
-  const dir = practice.defaultDir(app.getPath('documents'))
+  const documents = app.getPath('documents')
+  const dir = practice.defaultDir(documents)
   await practice.buildScenario(dir, id)
   // 场景是用 git 命令造出来的，别让它把命令历史刷满
   git.clearCommands()
-  return { dir, scenarioId: id, snapshot: await git.openRepo(dir) }
+  return {
+    dir,
+    label: practice.dirLabel(documents),
+    scenarioId: id,
+    snapshot: await git.openRepo(dir),
+  }
 })
 
 handle('practiceCheck', (dir) => practice.checkScenario(dir))

@@ -750,6 +750,17 @@ button {
   color: #9cc0ff;
 }
 
+.guide-remote-note {
+  margin: 0 0 10px;
+  padding: 7px 10px;
+  font-size: 11.5px;
+  line-height: 1.7;
+  color: #cfe0ff;
+  background: rgba(63, 123, 240, 0.09);
+  border-left: 2px solid rgba(63, 123, 240, 0.6);
+  border-radius: 0 5px 5px 0;
+}
+
 .practice-loading {
   flex: none;
   padding: 8px 14px;

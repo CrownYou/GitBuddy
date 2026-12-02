@@ -120,6 +120,7 @@ export default function App() {
   const [practiceScenarios, setPracticeScenarios] = useState<PracticeScenario[]>([])
   const [practiceState, setPracticeState] = useState<PracticeState | null>(null)
   const [practicePath, setPracticePath] = useState('')
+  const [practiceLabel, setPracticeLabel] = useState('')
   const [practiceLoading, setPracticeLoading] = useState(false)
   const [commands, setCommands] = useState<CommandEntry[]>([])
   const [zoom, setZoom] = useState(1)
@@ -792,11 +793,12 @@ export default function App() {
       .catch(() => setPracticeScenarios([]))
     api
       .practiceDir()
-      .then(async (dir) => {
+      .then(async (info) => {
         if (!alive) return
-        setPracticePath(dir)
+        setPracticePath(info.dir)
+        setPracticeLabel(info.label)
         try {
-          const state = await api.practiceCheck(dir)
+          const state = await api.practiceCheck(info.dir)
           if (alive) setPracticeState(state)
         } catch {
           if (alive) setPracticeState(null)
@@ -814,6 +816,7 @@ export default function App() {
       try {
         const result = await api.practiceBuild(id)
         setPracticePath(result.dir)
+        setPracticeLabel(result.label)
         // 场景重建后，旧提交都不在了：命令历史和撤销栈都要清空
         setCommands([])
         setUndoStack([])
@@ -993,6 +996,7 @@ export default function App() {
             {practiceState && (
               <PracticeGuide
                 state={practiceState}
+                hasUpstream={Boolean(snapshot.status.upstream)}
                 onRefresh={() => void loadPracticeState(snapshot.repo.toplevel)}
                 onChoose={() => setDialog({ kind: 'practice' })}
                 onReveal={(file) => void revealTask(file)}
@@ -1642,7 +1646,7 @@ export default function App() {
               ) : (
                 <div className="merge-state">
                   左边选一个场景点「开始」，会生成对应的练习仓库并自动打开。
-                  练习仓库在 <code>{practicePath || '文档\\GitBuddy练习'}</code>，点「开始」会重建它。
+                  练习仓库在 <code>{practiceLabel || '文档\\GitBuddy练习\\练习仓库'}</code>，点「开始」会重建它。
                 </div>
               )}
             </div>
