@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import brandIcon from '../assets/icon.svg'
+import sponsorQr from '../assets/sponsor-wechat.png'
 import { api, initialRepo } from './api'
 import { layoutGraph } from './graph'
 import { CommitGraph } from './components/CommitGraph'
@@ -80,6 +81,7 @@ type BranchDialog =
   | { kind: 'undo' }
   | { kind: 'undo-merge' }
   | { kind: 'open-repo' }
+  | { kind: 'about' }
   | null
 
 export default function App() {
@@ -116,6 +118,11 @@ export default function App() {
   const authTokenRef = useRef<HTMLInputElement | null>(null)
   const [recentRepos, setRecentRepos] = useState<RecentRepo[]>(() => readRecent())
   const [missingRepos, setMissingRepos] = useState<string[]>([])
+  const [appInfo, setAppInfo] = useState<{
+    version: string
+    electron: string
+    chrome: string
+  } | null>(null)
 
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([])
   const [practiceScenarios, setPracticeScenarios] = useState<PracticeScenario[]>([])
@@ -128,6 +135,14 @@ export default function App() {
 
   /** 当前打开的仓库路径，用来判断"换仓库了没有" */
   const currentDirRef = useRef<string | null>(null)
+
+  // 版本号只在「关于」里用，打开软件时取一次
+  useEffect(() => {
+    api
+      .appInfo()
+      .then((info) => setAppInfo(info))
+      .catch(() => setAppInfo(null))
+  }, [])
 
   const dir = snapshot?.repo.toplevel ?? null
   const changedCount = snapshot ? snapshot.status.files.length : 0
@@ -880,10 +895,15 @@ export default function App() {
   return (
     <div className="app">
       <header className="app-header">
-        <div className="brand">
+        <button
+          type="button"
+          className="brand"
+          title="关于 GitBuddy"
+          onClick={() => setDialog({ kind: 'about' })}
+        >
           <img className="brand-mark" src={brandIcon} alt="" />
           <span className="brand-name">GitBuddy</span>
-        </div>
+        </button>
         {dir && (
           <div className="repo-path" title={dir}>
             {dir}
@@ -1661,6 +1681,89 @@ export default function App() {
                 </div>
               )}
             </div>
+          </div>
+        </Dialog>
+      )}
+
+      {dialog?.kind === 'about' && (
+        <Dialog
+          title="关于 GitBuddy"
+          wide
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  void api.openDocsFolder().catch((err) => setError(toMessage(err)))
+                }}
+              >
+                打开文档文件夹
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setDialog({ kind: 'practice' })}
+              >
+                去练习
+              </button>
+              <button type="button" className="btn btn-primary" onClick={() => setDialog(null)}>
+                关闭
+              </button>
+            </>
+          }
+        >
+          <div className="about-layout">
+            <div className="about-main">
+              <div className="about-head">
+                <img className="about-logo" src={brandIcon} alt="" />
+                <div>
+                  <div className="about-name">GitBuddy</div>
+                  <div className="about-version">
+                    {appInfo
+                      ? `v${appInfo.version} · Electron ${appInfo.electron} · Chromium ${appInfo.chrome}`
+                      : '读取版本信息……'}
+                  </div>
+                </div>
+              </div>
+
+              <p className="about-lead">
+                面向大学生的 Git 图形化学习工具。每一次点击都对应真实的 git 命令——
+                做一步，就能在右下角「命令历史」里看到它执行了什么、为什么这么执行。
+              </p>
+
+              <ul className="about-points">
+                <li>
+                  <b>看得懂</b>　提交图按车道排布，合并、分叉、标签一眼看清；改动和提交详情分两个标签页，
+                  点一下就知道这次提交动了哪几行。
+                </li>
+                <li>
+                  <b>练得会</b>　内置 9 个分章沙盒（四层模型 → 冲突 → 推送拉取），在你自己电脑上造一个假仓库慢慢练，
+                  做错也弄不坏真实项目。
+                </li>
+                <li>
+                  <b>不出事</b>　提交前能预览；冲突有四种解法；每一步都能撤销；提交信息为空时直接拦住。
+                </li>
+                <li>
+                  <b>连得上</b>　GitHub / Gitee 用 Token 推送，令牌用系统加密保存，不写进仓库。
+                </li>
+              </ul>
+
+              <p className="about-note">
+                配套文档：课程大纲（含分支、reset/revert 两个专题）、使用说明，都在 <code>docs</code> 文件夹里。
+              </p>
+            </div>
+
+            <aside className="about-sponsor">
+              <div className="sponsor-title">赞助作者</div>
+              <img className="sponsor-qr" src={sponsorQr} alt="微信收款码" />
+              <p className="sponsor-note">
+                如果 GitBuddy 帮你少踩了几个坑，可以扫码请作者喝杯咖啡。
+                <br />
+                完全自愿，不影响任何功能，也不会有任何"赞助版"。
+              </p>
+            </aside>
           </div>
         </Dialog>
       )}

@@ -87,6 +87,13 @@ interface GitBuddyBridge {
   ): Promise<Record<string, boolean>>
   /** 在资源管理器里打开 docs 文件夹（课程大纲、使用说明都在里面） */
   openDocsFolder(): Promise<string>
+  appInfo(): Promise<{
+    version: string
+    electron: string
+    chrome: string
+    node: string
+    repo: string
+  }>
   revealPath(
     dir: string,
     rel?: string | null,
@@ -174,6 +181,7 @@ export const api = {
   practiceMark: (dir: string, taskId: string, done: boolean) =>
     needBridge().practiceMark(dir, taskId, done),
   openDocsFolder: () => needBridge().openDocsFolder(),
+  appInfo: () => needBridge().appInfo(),
   revealPath: (dir: string, rel?: string | null) => needBridge().revealPath(dir, rel ?? null),
   gitCommands: () => needBridge().gitCommands(),
   gitCommandsClear: () => needBridge().gitCommandsClear(),

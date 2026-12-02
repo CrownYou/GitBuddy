@@ -239,6 +239,14 @@ handle('practiceBuild', async (id) => {
 handle('practiceCheck', (dir) => practice.checkScenario(dir))
 handle('practiceMark', (dir, taskId, done) => practice.markTask(dir, taskId, done))
 
+handle('appInfo', () => ({
+  version: app.getVersion(),
+  electron: process.versions.electron,
+  chrome: process.versions.chrome,
+  node: process.versions.node,
+  repo: path.resolve(__dirname, '..'),
+}))
+
 /** 打开 docs 文件夹，用系统里顺手的程序看课程大纲 */
 handle('openDocsFolder', async () => {
   const candidates = [
