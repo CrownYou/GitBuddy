@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import brandIcon from '../assets/icon.svg'
-import { api, initialRepo, shotDialog } from './api'
+import { api, initialRepo, shotDialog, shotWelcome } from './api'
 import { layoutGraph } from './graph'
 import { CommitGraph } from './components/CommitGraph'
 import { CommandLog } from './components/CommandLog'
@@ -492,6 +492,7 @@ export default function App() {
   // 启动：优先恢复上次的仓库；没有或打不开，就准备一个示例仓库
   useEffect(() => {
     let alive = true
+    if (shotWelcome) return  // 截图用：停在欢迎页
     const start = initialRepo ?? window.localStorage.getItem(LAST_REPO_KEY)
     const boot = async () => {
       if (start && (await openDir(start, { silent: true }))) return
@@ -2248,32 +2249,53 @@ function Welcome({
   return (
     <div className="welcome">
       <div className="welcome-card">
+        <img className="welcome-logo" src={brandIcon} alt="" />
         <h1>GitBuddy</h1>
-        <p className="welcome-lead">
-          给大学生用的 Git 图形化学习工具。先把历史画出来，再一步步学会提交、分支、合并。
-        </p>
-        <div className="welcome-actions">
-          <button type="button" className="btn btn-primary btn-lg" onClick={onPick} disabled={busy}>
-            打开仓库
-          </button>
-          <button type="button" className="btn btn-lg" onClick={onCreate} disabled={busy}>
-            新建仓库
-          </button>
-          <button type="button" className="btn btn-lg" onClick={onClone} disabled={busy}>
-            克隆远程仓库
-          </button>
+        <p className="welcome-sub">让「看不懂 Git」的人，第一次真正看懂</p>
+
+        <div className="welcome-body">
+          <div className="welcome-actions">
+            <button
+              type="button"
+              className="btn btn-primary btn-lg welcome-action"
+              onClick={onPick}
+              disabled={busy}
+            >
+              打开仓库
+            </button>
+            <button type="button" className="btn btn-lg welcome-action" onClick={onCreate} disabled={busy}>
+              新建仓库
+            </button>
+            <button type="button" className="btn btn-lg welcome-action" onClick={onClone} disabled={busy}>
+              克隆远程仓库
+            </button>
+          </div>
+
+          <div className="welcome-side">
+            <p className="welcome-lead">
+              一个把每次点击都翻译成真实 git 命令的桌面工具。
+              <br />
+              面向学生，也面向需要 Git 但一直没弄明白的开发者。
+            </p>
+            <ol className="welcome-steps">
+              <li>
+                <strong>看图</strong> 圆点是一次提交，线是「谁从谁改出来的」，弯进去的线就是合并。
+              </li>
+              <li>
+                <strong>点一下</strong> 右边立刻显示这次提交改了哪些文件、具体改了哪几行。
+              </li>
+              <li>
+                <strong>看左边</strong> 三个区（工作区 → 暂存区 → 本地仓库）告诉你东西现在停在哪一步。
+              </li>
+            </ol>
+            <div className="welcome-chips">
+              <span className="welcome-chip is-blue">真实 git 命令</span>
+              <span className="welcome-chip is-green">9 个分章沙盒</span>
+              <span className="welcome-chip is-amber">无需联网</span>
+            </div>
+          </div>
         </div>
-        <ol className="welcome-steps">
-          <li>
-            <strong>看图</strong> 圆点是一次提交，线是「谁是从谁改出来的」，弯进去的线就是合并。
-          </li>
-          <li>
-            <strong>点一下</strong> 右边立刻显示这次提交改了哪些文件、具体改了哪几行。
-          </li>
-          <li>
-            <strong>看左边</strong> 三个区（工作区 → 暂存区 → 本地仓库）告诉你东西现在停在哪一步。
-          </li>
-        </ol>
+
         <p className="welcome-tip">
           还没有仓库？打开一个已有的、新建一个空的，或者从 GitHub / Gitee 克隆一份下来。
         </p>
