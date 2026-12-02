@@ -26,6 +26,16 @@ import type {
 const LAST_REPO_KEY = 'gitbuddy:lastRepo'
 const ZOOM_KEY = 'gitbuddy:zoom'
 const RECENT_KEY = 'gitbuddy:recent'
+const CREATE_PARENT_KEY = 'gitbuddy:createParent'
+
+/** 取出上一级目录（渲染进程没有 node 的 path，用字符串处理） */
+function parentOf(target: string): string {
+  const parts = target.split(/[\\/]/).filter(Boolean)
+  parts.pop()
+  if (parts.length === 0) return ''
+  const joined = parts.join('\\')
+  return /^[A-Za-z]:$/.test(joined) ? `${joined}\\` : joined
+}
 
 interface RecentRepo {
   path: string
@@ -80,6 +90,7 @@ type BranchDialog =
   | { kind: 'undo' }
   | { kind: 'undo-merge' }
   | { kind: 'open-repo' }
+  | { kind: 'create-repo' }
   | { kind: 'about' }
   | null
 
@@ -121,8 +132,12 @@ export default function App() {
     version: string
     electron: string
     chrome: string
+    documents: string
   } | null>(null)
   const [sponsorSrc, setSponsorSrc] = useState<string | null>(null)
+  const [createParent, setCreateParent] = useState('')
+  const [createName, setCreateName] = useState('')
+  const [createReadme, setCreateReadme] = useState(true)
 
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([])
   const [practiceScenarios, setPracticeScenarios] = useState<PracticeScenario[]>([])
@@ -295,6 +310,47 @@ export default function App() {
       setError(toMessage(err))
     }
   }, [openDir])
+
+  // 「新建仓库」打开时如果还没有位置，等 appInfo 回来补一个默认值（文档目录）
+  useEffect(() => {
+    if (dialog?.kind !== 'create-repo' || createParent || !appInfo?.documents) return
+    setCreateParent(window.localStorage.getItem(CREATE_PARENT_KEY) || appInfo.documents)
+  }, [dialog, createParent, appInfo])
+
+  /** 打开「新建仓库」：位置默认取当前仓库的上一级，没有仓库就用「文档」 */
+  const openCreateRepo = useCallback(() => {
+    const fallback =
+      window.localStorage.getItem(CREATE_PARENT_KEY) || appInfo?.documents || ''
+    setCreateParent(dir ? parentOf(dir) : fallback)
+    setCreateName('')
+    setCreateReadme(true)
+    setDialog({ kind: 'create-repo' })
+  }, [dir, appInfo])
+
+  const submitCreateRepo = useCallback(async () => {
+    if (!createParent || !createName.trim()) return
+    setBusy(true)
+    setError(null)
+    try {
+      const result = await api.createRepo(createParent, createName.trim(), {
+        readme: createReadme,
+      })
+      window.localStorage.setItem(CREATE_PARENT_KEY, createParent)
+      setDialog(null)
+      await openDir(result.dir)
+      if (result.needIdentity) {
+        setFlash('仓库已建好。因为还没设置名字和邮箱，第一次提交留给你自己完成。')
+      } else if (result.committed) {
+        setFlash('仓库已建好，并完成了第一次提交')
+      } else {
+        setFlash('空仓库已建好，可以开始放文件了')
+      }
+    } catch (err) {
+      setError(toMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }, [createParent, createName, createReadme, openDir])
 
   /** 点「打开仓库」：有历史就先列出来，没有才直接弹系统选择器 */
   const openRepo = useCallback(() => {
@@ -980,6 +1036,9 @@ export default function App() {
           >
             克隆
           </button>
+          <button type="button" className="btn" onClick={openCreateRepo} disabled={busy}>
+            新建仓库
+          </button>
           <button type="button" className="btn btn-primary" onClick={openRepo} disabled={busy}>
             打开仓库
           </button>
@@ -1118,7 +1177,7 @@ export default function App() {
           </aside>
         </main>
       ) : (
-        <Welcome busy={busy} onPick={openRepo} />
+        <Welcome busy={busy} onPick={openRepo} onCreate={openCreateRepo} />
       )}
 
       {dialog?.kind === 'create' && (
@@ -1320,6 +1379,82 @@ export default function App() {
           <p className="modal-tip">
             会执行 <code>git merge --abort</code>，把所有文件恢复到合并之前的样子。
             你刚才在冲突里做的选择和手动改动都会丢掉。
+          </p>
+        </Dialog>
+      )}
+
+      {dialog?.kind === 'create-repo' && (
+        <Dialog
+          title="新建仓库"
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <button type="button" className="btn" onClick={() => setDialog(null)}>
+                取消
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={busy || !createParent || !createName.trim()}
+                onClick={() => void submitCreateRepo()}
+              >
+                创建仓库
+              </button>
+            </>
+          }
+        >
+          <p className="modal-tip">
+            在下面这个位置新建一个空的 Git 仓库，相当于 <code>git init</code>。
+          </p>
+
+          <div className="create-location">
+            <span className="create-location-path" title={createParent}>
+              {createParent || '还没选位置'}
+            </span>
+            <button
+              type="button"
+              className="ref-btn"
+              disabled={busy}
+              onClick={async () => {
+                try {
+                  const picked = await api.pickDirectory()
+                  if (picked) setCreateParent(picked)
+                } catch (err) {
+                  setError(toMessage(err))
+                }
+              }}
+            >
+              选择文件夹…
+            </button>
+          </div>
+
+          <input
+            className="commit-input"
+            value={createName}
+            placeholder="仓库名，例如 my-first-project"
+            onChange={(event) => setCreateName(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') void submitCreateRepo()
+            }}
+          />
+
+          <label className="create-check">
+            <input
+              type="checkbox"
+              checked={createReadme}
+              onChange={(event) => setCreateReadme(event.target.checked)}
+            />
+            顺便创建 <code>README.md</code> 并做一次初始提交
+          </label>
+
+          <p className="modal-tip create-preview">
+            {createParent && createName.trim() ? (
+              <>
+                完整路径：<code>{`${createParent.replace(/[\\/]+$/, '')}\\${createName.trim()}`}</code>
+              </>
+            ) : (
+              '选好位置、填个名字，就能创建了。'
+            )}
           </p>
         </Dialog>
       )}
@@ -1895,7 +2030,15 @@ export default function App() {
   )
 }
 
-function Welcome({ busy, onPick }: { busy: boolean; onPick: () => void }) {
+function Welcome({
+  busy,
+  onPick,
+  onCreate,
+}: {
+  busy: boolean
+  onPick: () => void
+  onCreate: () => void
+}) {
   return (
     <div className="welcome">
       <div className="welcome-card">
@@ -1903,9 +2046,14 @@ function Welcome({ busy, onPick }: { busy: boolean; onPick: () => void }) {
         <p className="welcome-lead">
           给大学生用的 Git 图形化学习工具。先把历史画出来，再一步步学会提交、分支、合并。
         </p>
-        <button type="button" className="btn btn-primary btn-lg" onClick={onPick} disabled={busy}>
-          打开一个 Git 仓库
-        </button>
+        <div className="welcome-actions">
+          <button type="button" className="btn btn-primary btn-lg" onClick={onPick} disabled={busy}>
+            打开一个 Git 仓库
+          </button>
+          <button type="button" className="btn btn-lg" onClick={onCreate} disabled={busy}>
+            新建一个仓库
+          </button>
+        </div>
         <ol className="welcome-steps">
           <li>
             <strong>看图</strong> 圆点是一次提交，线是「谁是从谁改出来的」，弯进去的线就是合并。
@@ -1917,7 +2065,7 @@ function Welcome({ busy, onPick }: { busy: boolean; onPick: () => void }) {
             <strong>看左边</strong> 三个区（工作区 → 暂存区 → 本地仓库）告诉你东西现在停在哪一步。
           </li>
         </ol>
-        <p className="welcome-tip">还没有仓库？随便选一个装了 Git 的文件夹就行。</p>
+        <p className="welcome-tip">还没有仓库？随便选一个装了 Git 的文件夹就行，或者新建一个空的。</p>
       </div>
     </div>
   )

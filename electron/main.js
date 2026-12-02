@@ -226,6 +226,12 @@ handle('practiceDir', () => {
   }
 })
 
+handle('createRepo', async (parentDir, name, options) => {
+  const result = await git.initRepo(parentDir, name, options || {})
+  git.clearCommands()
+  return { ...result, snapshot: await git.openRepo(result.dir) }
+})
+
 handle('practiceScenarios', () => practice.listScenarios())
 
 /** 首次启动时准备一个示例仓库并返回路径 */
@@ -263,6 +269,7 @@ handle('appInfo', () => ({
   chrome: process.versions.chrome,
   node: process.versions.node,
   repo: path.resolve(__dirname, '..'),
+  documents: app.getPath('documents'),
 }))
 
 /** 赞助二维码：解密后以 data URL 交给界面，磁盘上只有密文 */

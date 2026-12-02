@@ -377,6 +377,39 @@ async function tryRun(args, cwd, fallback) {
 
 /* ------------------------------------------------------------------ 仓库 */
 
+/** 新建仓库：git init + 可选 README 和首次提交 */
+async function initRepo(parentDir, name, options = {}) {
+  const clean = String(name || '').trim()
+  if (!clean) throw new Error('仓库名不能为空。')
+  if (/[\\/:*?"<>|]/.test(clean)) {
+    throw new Error('仓库名里不能有 \\ / : * ? " < > | 这些字符。')
+  }
+  if (!parentDir || !fs.existsSync(parentDir)) {
+    throw new Error('父文件夹不存在，先选一个位置。')
+  }
+
+  const target = path.join(parentDir, clean)
+  if (fs.existsSync(target) && fs.readdirSync(target).length > 0) {
+    throw new Error(`文件夹不是空的：${target}\n换一个名字，或者先清空它。`)
+  }
+  fs.mkdirSync(target, { recursive: true })
+
+  await run(['init', '-b', 'main', '--quiet'], target)
+
+  if (!options.readme) return { dir: target, committed: false }
+
+  const readme = path.join(target, 'README.md')
+  fs.writeFileSync(readme, `# ${clean}\n\n用 GitBuddy 新建的仓库。\n`, 'utf8')
+  await run(['add', 'README.md'], target)
+
+  // 没配全局身份时先不提交：git commit 会直接报错，不如把控制权交回给学生
+  const who = await identity(target)
+  if (!who.ready) return { dir: target, committed: false, needIdentity: true }
+
+  await run(['commit', '-m', '初始化仓库', '--quiet'], target)
+  return { dir: target, committed: true }
+}
+
 async function isRepo(dir) {
   try {
     const { stdout } = await run(['rev-parse', '--is-inside-work-tree'], dir)
@@ -1006,7 +1039,7 @@ async function checkoutRemote(dir, remoteRef) {
 
 async function openRepo(dir) {
   if (!(await isRepo(dir))) {
-    throw new Error('这个文件夹不是 Git 仓库（里面没有 .git 目录）。请选择仓库根目录，或者先用「新建练习仓库」创建一个。')
+    throw new Error('这个文件夹不是 Git 仓库（里面没有 .git 目录）。请选择仓库根目录，或者先用「新建仓库」创建一个。')
   }
   const [info, logEntries, statusInfo, refs, who, state] = await Promise.all([
     repoInfo(dir),
@@ -1068,8 +1101,7 @@ async function identity(dir) {
   return { name, email, ready: Boolean(name && email) }
 }
 
-async function setIdentity(dir, name, email) {
-  const cleanName = (name || '').trim()
+async function setIdentity(dir, name, email) {  const cleanName = (name || '').trim()
   const cleanEmail = (email || '').trim()
   if (!cleanName || !cleanEmail) throw new Error('名字和邮箱都要填。')
   await run(['config', '--global', 'user.name', cleanName], dir)
@@ -1116,6 +1148,7 @@ async function worktreeDiff(dir, file, mode) {
 module.exports = {
   resolveGit,
   isRepo,
+  initRepo,
   repoInfo,
   log,
   status,

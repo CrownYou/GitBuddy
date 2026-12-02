@@ -21,6 +21,8 @@ contextBridge.exposeInMainWorld('gitbuddy', {
   env: () => invoke('env'),
   pickRepo: () => invoke('pickRepo'),
   openRepo: (dir) => invoke('openRepo', dir),
+  createRepo: (parentDir, name, options) =>
+    invoke('createRepo', parentDir, name, options),
   log: (dir, limit) => invoke('log', dir, limit),
   status: (dir) => invoke('status', dir),
   branches: (dir) => invoke('branches', dir),

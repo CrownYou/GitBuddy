@@ -24,6 +24,11 @@ interface GitBuddyBridge {
   env(): Promise<EnvInfo>
   pickRepo(): Promise<string | null>
   openRepo(dir: string): Promise<RepoSnapshot>
+  createRepo(
+    parentDir: string,
+    name: string,
+    options: { readme?: boolean },
+  ): Promise<{ dir: string; committed: boolean; needIdentity?: boolean; snapshot: RepoSnapshot }>
   log(dir: string, limit?: number): Promise<Commit[]>
   status(dir: string): Promise<RepoStatus>
   branches(dir: string): Promise<BranchInfo[]>
@@ -95,6 +100,7 @@ interface GitBuddyBridge {
     chrome: string
     node: string
     repo: string
+    documents: string
   }>
   /** 赞助二维码（解密后的 data URL；数据被改动过会返回 null） */
   sponsorImage(): Promise<string | null>
@@ -135,6 +141,8 @@ export const api = {
   env: () => needBridge().env(),
   pickRepo: () => needBridge().pickRepo(),
   openRepo: (dir: string) => needBridge().openRepo(dir),
+  createRepo: (parentDir: string, name: string, options: { readme?: boolean }) =>
+    needBridge().createRepo(parentDir, name, options),
   log: (dir: string, limit?: number) => needBridge().log(dir, limit),
   status: (dir: string) => needBridge().status(dir),
   branches: (dir: string) => needBridge().branches(dir),
