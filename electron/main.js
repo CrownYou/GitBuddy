@@ -208,7 +208,10 @@ handle('openExternal', async (url) => {
  * 打包后如果安装目录不可写，practice.js 会自动退回「文档」。
  */
 function practiceBase() {
-  return app.isPackaged ? path.dirname(app.getAppPath()) : app.getAppPath()
+  // 打包后 appPath = <安装目录>\resources\app，练习仓库放在安装目录下
+  return app.isPackaged
+    ? path.dirname(path.dirname(app.getAppPath()))
+    : app.getAppPath()
 }
 
 handle('practiceDir', () => {
