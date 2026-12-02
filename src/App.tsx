@@ -138,6 +138,7 @@ export default function App() {
   const [createParent, setCreateParent] = useState('')
   const [createName, setCreateName] = useState('')
   const [createReadme, setCreateReadme] = useState(true)
+  const [repoMenuOpen, setRepoMenuOpen] = useState(false)
 
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([])
   const [practiceScenarios, setPracticeScenarios] = useState<PracticeScenario[]>([])
@@ -310,6 +311,16 @@ export default function App() {
       setError(toMessage(err))
     }
   }, [openDir])
+
+  // 仓库菜单：Esc 关闭
+  useEffect(() => {
+    if (!repoMenuOpen) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setRepoMenuOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [repoMenuOpen])
 
   // 「新建仓库」打开时如果还没有位置，等 appInfo 回来补一个默认值（文档目录）
   useEffect(() => {
@@ -1024,24 +1035,67 @@ export default function App() {
           <button type="button" className="btn btn-ghost" onClick={refresh} disabled={!dir || busy}>
             刷新
           </button>
-          <button
-            type="button"
-            className="btn"
-            disabled={busy}
-            onClick={() => {
-              setCloneUrl('')
-              setCloneName('')
-              setDialog({ kind: 'clone' })
-            }}
-          >
-            克隆
-          </button>
-          <button type="button" className="btn" onClick={openCreateRepo} disabled={busy}>
-            新建仓库
-          </button>
-          <button type="button" className="btn btn-primary" onClick={openRepo} disabled={busy}>
-            打开仓库
-          </button>
+
+          <div className="repo-menu-wrap">
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={busy}
+              aria-haspopup="menu"
+              aria-expanded={repoMenuOpen}
+              onClick={() => setRepoMenuOpen((open) => !open)}
+            >
+              仓库
+              <span className="caret">▾</span>
+            </button>
+            {repoMenuOpen && (
+              <>
+                <button
+                  type="button"
+                  className="repo-menu-backdrop"
+                  aria-label="关闭菜单"
+                  onClick={() => setRepoMenuOpen(false)}
+                />
+                <div className="repo-menu" role="menu">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setRepoMenuOpen(false)
+                      openRepo()
+                    }}
+                  >
+                    打开仓库
+                    <small>最近的仓库，或浏览文件夹</small>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setRepoMenuOpen(false)
+                      openCreateRepo()
+                    }}
+                  >
+                    新建仓库
+                    <small>相当于 git init，建一个空仓库</small>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setRepoMenuOpen(false)
+                      setCloneUrl('')
+                      setCloneName('')
+                      setDialog({ kind: 'clone' })
+                    }}
+                  >
+                    克隆远程仓库
+                    <small>从 GitHub / Gitee 拉一份下来</small>
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </header>
 
