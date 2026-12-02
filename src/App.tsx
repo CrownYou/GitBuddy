@@ -836,7 +836,12 @@ export default function App() {
       const target = practicePath || dir
       if (!target) return
       try {
-        await api.revealPath(target, file)
+        const result = await api.revealPath(target, file)
+        if (result && result.found === false) {
+          setFlash(
+            `${file} 现在不在这个仓库里（可能刚换过场景，或文件被删除/改名了）。已经帮你打开仓库文件夹。`,
+          )
+        }
       } catch (err) {
         setError(toMessage(err))
       }

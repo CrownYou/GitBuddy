@@ -131,6 +131,8 @@ export interface PracticeTask {
   how: string
   /** 这个任务需要改的文件（空表示不涉及改文件） */
   file: string
+  /** 还没通过时，告诉学生"还差什么" */
+  stuck: string
   /** 自动判定是否通过 */
   auto: boolean
   /** 学生自己点了「我已完成」 */

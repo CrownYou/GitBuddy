@@ -46,6 +46,18 @@ check('四层模型：三项全过', allDone(state), doneIds(state).join(','))
 
 /* 2. 第一次提交 */
 await practice.buildScenario(dst, 'first-commit')
+
+// 复现用户遇到的情况：只在 TODO 那一行后面加字，没有真正替换掉 TODO
+write('src/main.c', 'int main(void) {\n    // TODO: 补完这里的说明11\n    return 0;\n}\n')
+state = await practice.checkScenario(dst)
+const editStuck = state.tasks.find((t) => t.id === 'edit')
+check('第一次提交：留着 TODO 不算完成', editStuck.done === false, `done=${editStuck.done}`)
+check(
+  '第一次提交：没通过时给出"还差什么"',
+  editStuck.stuck.includes('TODO'),
+  editStuck.stuck,
+)
+
 write('src/main.c', 'int main(void) {\n    /* 程序入口，先打印菜单 */\n    return 0;\n}\n')
 await git.stage(dst, ['src/main.c'])
 await git.commit(dst, '补完主函数注释', '')

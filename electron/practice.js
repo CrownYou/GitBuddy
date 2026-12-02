@@ -91,6 +91,27 @@ function removeDir(dir) {
   }
 }
 
+/**
+ * 重建场景时优先"清空内容"而不是"删掉目录再建"。
+ * 目录本身被删掉的话，已经打开的 Windows 资源管理器窗口会停在旧目录上，
+ * 看起来就像"文件不见了"（窗口没刷新）。保留同一个目录可以避免这个错觉。
+ */
+function resetDir(dir) {
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true })
+    return
+  }
+  try {
+    for (const name of fs.readdirSync(dir)) {
+      fs.rmSync(path.join(dir, name), { recursive: true, force: true, maxRetries: 6, retryDelay: 120 })
+    }
+  } catch {
+    // 有文件被占用（编辑器锁着等）：退回"整个目录换掉"
+    removeDir(dir)
+    fs.mkdirSync(dir, { recursive: true })
+  }
+}
+
 /* ------------------------------------------------------------------ 场景 */
 
 const SCENARIOS = [
@@ -171,6 +192,15 @@ const SCENARIOS = [
         how: '用记事本或 VS Code 打开 src/main.c，把 `// TODO: 补完这里的说明` 改成一句正经注释，保存，然后回 GitBuddy 点右上角「刷新」。',
         file: 'src/main.c',
         check: (ctx) => !ctx.readFile('src/main.c').includes('TODO: 补完这里的说明'),
+        stuck: (ctx) => {
+          const text = ctx.readFile('src/main.c')
+          if (!text.includes('TODO')) return ''
+          const line = text
+            .split('\n')
+            .find((item) => item.includes('TODO'))
+            ?.trim()
+          return `src/main.c 里还留着 TODO 那一行：${line || '// TODO: ...'}　—— 要求是把它**整行换掉**，不是往后加字。`
+        },
       },
       {
         id: 'commit-main',
@@ -541,6 +571,10 @@ const SCENARIOS = [
         why: '拉取 = 检查远程（fetch）+ 合并（merge）。它会把远程的新提交真正接进你的分支，文件也会出现在你的工作区。远程比你多一个提交时，直接推送会被 Git 拒绝——因为推上去等于让服务器丢掉队友的工作。正确顺序永远是先拉、再推。',
         how: '先点「推送」试一下——会被拒绝（! [rejected]，fetch first），这是正常的，记住这个提示。然后点「拉取」，队友那个提交和「队友的更新.md」就一起下来了。',
         check: async (ctx) => ctx.pulled() && (await ctx.remoteMergedIntoHead()),
+        stuck: (ctx) =>
+          ctx.pulled()
+            ? ''
+            : '「队友的更新.md」还没出现：点左栏「远程仓库」里的「拉取」。只点「检查远程」不会把文件拿下来。',
       },
       {
         id: 'push',
@@ -624,6 +658,10 @@ const SCENARIOS = [
         why: '点「检查远程」执行 git fetch。这时标签会变成"落后 1 个提交"——队友把他那份也推上去了，而你本地还停在老版本。',
         how: '点提交图右上角的「检查远程」，看标签是不是变成「落后 origin/main 1 个提交」。',
         check: async (ctx) => ctx.pulled() || (await ctx.trackingAhead()),
+        stuck: async (ctx) =>
+          (await ctx.trackingAhead())
+            ? ''
+            : '还没看到远程的新提交：点右上角「检查远程」，等标签变成「落后 … 1 个提交」。',
       },
       {
         id: 'edit',
@@ -643,6 +681,13 @@ const SCENARIOS = [
           !ctx.state.merging &&
           ctx.mergesOnMain >= 1 &&
           !ctx.readFile('src/main.c').includes('<<<<<<<'),
+        stuck: (ctx) => {
+          if (ctx.state.merging) return '还在合并中：冲突面板里选一个版本，然后点「完成合并」。'
+          if (ctx.mergesOnMain < 1) {
+            return '还没有合并提交：左栏「远程分支」→ origin/main →「合并」→「仍然合并」。'
+          }
+          return 'src/main.c 里还留着冲突标记，需要重新解决。'
+        },
       },
       {
         id: 'push',
@@ -672,8 +717,7 @@ function findScenario(id) {
 
 async function buildScenario(dir, id) {
   const scenario = findScenario(id)
-  removeDir(dir)
-  fs.mkdirSync(dir, { recursive: true })
+  resetDir(dir)
   await scenario.build(dir)
   writeMarker(dir, id)
   return { dir, scenarioId: id }
@@ -801,12 +845,22 @@ async function checkScenario(dir) {
       changed = true
     }
     const done = auto || recorded !== undefined
+    // 没通过时给一句"还差什么"，避免学生明明改了却不知道差在哪
+    let stuck = ''
+    if (!done && previousDone && typeof task.stuck === 'function') {
+      try {
+        stuck = (await task.stuck(ctx)) || ''
+      } catch {
+        stuck = ''
+      }
+    }
     tasks.push({
       id: task.id,
       title: task.title,
       why: task.why,
       how: task.how,
       file: task.file || '',
+      stuck,
       auto,
       manual: recorded === true,
       done,

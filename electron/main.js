@@ -218,19 +218,20 @@ handle('gitCommandsClear', () => {
 /** 在资源管理器里打开仓库目录；给了文件就定位到那个文件 */
 handle('revealPath', async (dir, rel) => {
   const target = rel ? path.join(dir, rel) : dir
-  if (fs.existsSync(target)) {
-    const stat = fs.statSync(target)
-    if (stat.isDirectory()) {
-      const error = await shell.openPath(target)
-      if (error) throw new Error(error)
-    } else {
-      shell.showItemInFolder(target)
-    }
-  } else {
+  if (!fs.existsSync(target)) {
+    // 文件可能被删/改名/large 场景重建过：明确告诉界面"没找到"，而不是默默打开根目录
     const error = await shell.openPath(dir)
     if (error) throw new Error(error)
+    return { found: false, rel, dir }
   }
-  return true
+  const stat = fs.statSync(target)
+  if (stat.isDirectory()) {
+    const error = await shell.openPath(target)
+    if (error) throw new Error(error)
+    return { found: true, kind: 'dir' }
+  }
+  shell.showItemInFolder(target)
+  return { found: true, kind: 'file' }
 })
 
 /* ---------------------------------------------------------------- 撤销 */

@@ -28,6 +28,13 @@ export function PracticeTasks({ tasks, onReveal, onMark }: Props) {
               <span className="task-body">{task.how}</span>
             </div>
 
+            {!task.done && task.stuck && (
+              <div className="task-stuck">
+                <span className="task-label stuck">还没通过</span>
+                <span className="task-body">{task.stuck}</span>
+              </div>
+            )}
+
             {(task.file || onMark) && (
               <div className="task-actions">
                 {task.file && onReveal && (

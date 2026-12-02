@@ -80,7 +80,10 @@ interface GitBuddyBridge {
     taskId: string,
     done: boolean,
   ): Promise<Record<string, boolean>>
-  revealPath(dir: string, rel?: string | null): Promise<boolean>
+  revealPath(
+    dir: string,
+    rel?: string | null,
+  ): Promise<{ found: boolean; kind?: 'file' | 'dir'; rel?: string }>
   gitCommands(): Promise<CommandEntry[]>
   gitCommandsClear(): Promise<boolean>
   onGitCommand(callback: (entry: CommandEntry) => void): () => void
