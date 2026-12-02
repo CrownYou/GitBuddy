@@ -2254,23 +2254,6 @@ function Welcome({
         <p className="welcome-sub">让「看不懂 Git」的人，第一次真正看懂</p>
 
         <div className="welcome-body">
-          <div className="welcome-actions">
-            <button
-              type="button"
-              className="btn btn-primary btn-lg welcome-action"
-              onClick={onPick}
-              disabled={busy}
-            >
-              打开仓库
-            </button>
-            <button type="button" className="btn btn-lg welcome-action" onClick={onCreate} disabled={busy}>
-              新建仓库
-            </button>
-            <button type="button" className="btn btn-lg welcome-action" onClick={onClone} disabled={busy}>
-              克隆远程仓库
-            </button>
-          </div>
-
           <div className="welcome-side">
             <p className="welcome-lead">
               一个把每次点击都翻译成真实 git 命令的桌面工具。
@@ -2289,10 +2272,27 @@ function Welcome({
               </li>
             </ol>
             <div className="welcome-chips">
-              <span className="welcome-chip is-blue">真实 git 命令</span>
-              <span className="welcome-chip is-green">9 个分章沙盒</span>
-              <span className="welcome-chip is-amber">无需联网</span>
+              <span className="welcome-chip is-blue">git 命令实时翻译</span>
+              <span className="welcome-chip is-green">9 个练习沙盒</span>
+              <span className="welcome-chip is-amber">可连 github、gitee</span>
             </div>
+          </div>
+
+          <div className="welcome-actions">
+            <button
+              type="button"
+              className="btn btn-primary btn-lg welcome-action"
+              onClick={onPick}
+              disabled={busy}
+            >
+              打开仓库
+            </button>
+            <button type="button" className="btn btn-lg welcome-action" onClick={onCreate} disabled={busy}>
+              新建仓库
+            </button>
+            <button type="button" className="btn btn-lg welcome-action" onClick={onClone} disabled={busy}>
+              克隆远程仓库
+            </button>
           </div>
         </div>
 

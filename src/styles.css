@@ -2501,7 +2501,7 @@ button {
 }
 .welcome-body {
   display: grid;
-  grid-template-columns: 250px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 250px;
   gap: 40px;
   align-items: start;
 }
