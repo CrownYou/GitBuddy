@@ -1,5 +1,6 @@
 import type { Commit } from '../types'
 import { LANE_WIDTH, ROW_HEIGHT, edgePath, laneX, rowY, type GraphLayout } from '../graph'
+import { Avatar } from './Avatar'
 import { RefMark } from './RefMark'
 
 interface Props {
@@ -8,7 +9,7 @@ interface Props {
   onSelect: (commit: Commit) => void
 }
 
-const AUTHOR_COLUMN = 120
+const AUTHOR_COLUMN = 130
 
 export function CommitGraph({ layout, selected, onSelect }: Props) {
   const { rows, laneCount } = layout
@@ -70,15 +71,22 @@ export function CommitGraph({ layout, selected, onSelect }: Props) {
               >
                 <span className="row-subject">
                   {commit.refs.map((ref) => (
-                    <span key={`${ref.kind}-${ref.name}`} className={`badge badge-${ref.kind}`}>
+                    <span
+                      key={`${ref.kind}-${ref.name}`}
+                      className={`badge badge-${ref.kind}`}
+                      title={ref.name}
+                    >
                       <RefMark kind={ref.kind} size={7} />
                       {ref.name}
                     </span>
                   ))}
-                  {commit.subject || '(没有提交说明)'}
+                  <span className="row-message">
+                    {commit.subject || '(没有提交说明)'}
+                  </span>
                 </span>
                 <span className="row-author" style={{ width: AUTHOR_COLUMN }}>
-                  {commit.author}
+                  <Avatar name={commit.author} email={commit.email} size={18} />
+                  <span className="row-author-name">{commit.author}</span>
                 </span>
                 <span className="row-date">{formatDate(commit.time)}</span>
                 <span className="row-sha">{commit.short}</span>

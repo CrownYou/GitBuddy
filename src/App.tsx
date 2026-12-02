@@ -9,6 +9,7 @@ import { Dialog } from './components/Dialog'
 import { PracticeGuide } from './components/PracticeGuide'
 import { PracticeTasks } from './components/PracticeTasks'
 import { Sidebar } from './components/Sidebar'
+import { SyncChip } from './components/SyncChip'
 import { WorkingPanel } from './components/WorkingPanel'
 import type {
   CommandEntry,
@@ -598,6 +599,27 @@ export default function App() {
     }
   }, [])
 
+  /** 只把远程的新提交信息取回来，不动本地任何东西（git fetch） */
+  const checkRemote = useCallback(async () => {
+    if (!dir) return
+    setBusy(true)
+    setError(null)
+    try {
+      await api.fetchRemote(dir)
+      await reload(true)
+      setFlash('已向远程确认最新状态（git fetch，没有改动你的工作区）')
+    } catch (err) {
+      const message = toMessage(err)
+      setError(message)
+      if (/Authentication failed|could not read Username|terminal prompts disabled|403/i.test(message)) {
+        const host = snapshot?.repo.remoteUrl ? hostOfUrl(snapshot.repo.remoteUrl) : 'github.com'
+        void openAuth(host || 'github.com')
+      }
+    } finally {
+      setBusy(false)
+    }
+  }, [dir, reload, snapshot, openAuth])
+
   const runRemote = useCallback(
     async (action: 'pull' | 'push') => {
       if (!dir) return
@@ -954,6 +976,13 @@ export default function App() {
               <span className="center-hint">
                 {snapshot.log.length} 个提交 · 点一个提交看它改了什么 · 圆点是提交，线是父子关系
               </span>
+              <SyncChip
+                upstream={snapshot.status.upstream}
+                ahead={snapshot.status.ahead}
+                behind={snapshot.status.behind}
+                busy={busy}
+                onCheck={() => void checkRemote()}
+              />
             </div>
             <CommitGraph layout={layout} selected={selectedHash} onSelect={handleSelectCommit} />
             {practiceState && (

@@ -67,6 +67,29 @@ gitAt(source, ['commit', '-m', '远程新增的提交', '--quiet'])
 await git.pushBranch(source)
 
 const cloneBefore = (await git.openRepo(cloneDir)).log.length
+const headBefore = await git.revParse(cloneDir, 'HEAD')
+
+/* 4.1 只 fetch 不合并：这正是「检查远程」按钮做的事 */
+await git.fetchRemote(cloneDir)
+const afterFetch = await git.openRepo(cloneDir)
+const headAfter = await git.revParse(cloneDir, 'HEAD')
+check(
+  'fetch 后状态显示落后 1 个提交',
+  afterFetch.status.behind === 1 && afterFetch.status.ahead === 0,
+  `ahead=${afterFetch.status.ahead} behind=${afterFetch.status.behind}`,
+)
+check('fetch 不改动本地 HEAD', headBefore === headAfter, `${headBefore?.slice(0, 7)} -> ${headAfter?.slice(0, 7)}`)
+check(
+  'fetch 后图上能看到远程的提交（--all 会带上 origin/main）',
+  afterFetch.log.length === cloneBefore + 1,
+  `${cloneBefore} -> ${afterFetch.log.length}`,
+)
+check(
+  'fetch 不会把新文件写进工作区',
+  !fs.existsSync(path.join(cloneDir, 'src/remote-new.txt')),
+  '',
+)
+
 const pulled = await git.pullRemote(cloneDir)
 const cloneAfter = (await git.openRepo(cloneDir)).log.length
 check('拉取成功', Boolean(pulled.output), pulled.output.split('\n')[0])

@@ -1,4 +1,5 @@
 import type { CommitDetail } from '../types'
+import { Avatar } from './Avatar'
 import { DiffView, STATUS_LABEL } from './DiffView'
 
 interface Props {
@@ -24,8 +25,14 @@ export function DetailPanel({ detail, activeFile, patch, onSelectFile, isHead, o
       <header className="detail-head">
         <div className="detail-subject">{summary || '(没有提交说明)'}</div>
         <div className="detail-meta">
-          <span>{detail.author}</span>
-          <span>{new Date(detail.time * 1000).toLocaleString('zh-CN')}</span>
+          <Avatar name={detail.author} email={detail.email} size={24} />
+          <div className="detail-who">
+            <span className="detail-author">{detail.author}</span>
+            <span className="detail-email">{detail.email}</span>
+          </div>
+          <span className="detail-time">
+            {new Date(detail.time * 1000).toLocaleString('zh-CN')}
+          </span>
         </div>
         <div className="detail-sha" title={detail.hash}>
           {detail.short}

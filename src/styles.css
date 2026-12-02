@@ -982,6 +982,50 @@ button {
   white-space: nowrap;
 }
 
+/* 本地 vs 远程 的版本状态 */
+.sync-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  align-self: center;
+}
+.sync-check {
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+.sync-chip {
+  flex: none;
+  font-size: 11px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  white-space: nowrap;
+  cursor: help;
+  align-self: center;
+}
+.sync-chip.is-synced {
+  color: #7dd68a;
+  border-color: rgba(63, 185, 80, 0.45);
+  background: rgba(63, 185, 80, 0.1);
+}
+.sync-chip.is-ahead {
+  color: #8ec2ff;
+  border-color: rgba(63, 123, 240, 0.5);
+  background: rgba(63, 123, 240, 0.12);
+}
+.sync-chip.is-behind {
+  color: #ffc86b;
+  border-color: rgba(210, 153, 34, 0.5);
+  background: rgba(210, 153, 34, 0.12);
+}
+.sync-chip.is-diverged {
+  color: #ff9d8a;
+  border-color: rgba(209, 84, 60, 0.55);
+  background: rgba(209, 84, 60, 0.14);
+}
+
 .graph-scroll {
   flex: 1;
   overflow: auto;
@@ -1025,7 +1069,7 @@ button {
 
 .row-subject {
   flex: 1 1 auto;
-  min-width: 90px;
+  min-width: 160px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1034,14 +1078,39 @@ button {
   align-items: center;
   gap: 6px;
 }
-.row-author {
-  flex: 0 0 120px;
-  min-width: 0;
-  color: var(--muted);
-  font-size: 11.5px;
+.row-message {
+  flex: 1 1 auto;
+  min-width: 90px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.row-author {
+  flex: 0 0 150px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 11.5px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  overflow: hidden;
+}
+.row-author-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: #0e1116;
+  font-weight: 700;
+  line-height: 1;
+  flex: none;
+  user-select: none;
+  letter-spacing: -0.2px;
 }
 .row-date {
   flex: 0 0 88px;
@@ -1059,30 +1128,39 @@ button {
   font-size: 11px;
 }
 
-/* 窄窗口 / 放大界面时按重要性依次让位：作者 → 哈希 → 日期，保证提交信息永远看得见 */
-@media (max-width: 1280px) {
-  .row-author {
-    display: none;
-  }
-}
-@media (max-width: 1100px) {
+/* 窄窗口 / 放大界面时按重要性依次让位：
+   日期 → 哈希 → 作者名（只留头像）。
+   作者列永远不整体隐藏——"谁提交的"是这条列表的核心信息。 */
+@media (max-width: 1320px) {
   .row-sha {
     display: none;
   }
 }
-@media (max-width: 950px) {
+@media (max-width: 1180px) {
+  .row-author {
+    flex-basis: 30px;
+  }
+  .row-author-name {
+    display: none;
+  }
+}
+@media (max-width: 1050px) {
   .row-date {
     display: none;
   }
 }
 
 .badge {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 56px;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   display: inline-flex;
   align-items: center;
   gap: 4px;
   font-size: 10.5px;
-  padding: 1px 7px;
+  padding: 1px 6px;
   border-radius: 4px;
   font-weight: 600;
   line-height: 1.55;
@@ -1236,10 +1314,34 @@ button {
 }
 .detail-meta {
   display: flex;
-  gap: 12px;
+  align-items: center;
+  gap: 10px;
   color: var(--muted);
   font-size: 11.5px;
-  margin-top: 6px;
+  margin-top: 8px;
+}
+.detail-who {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.detail-author {
+  color: var(--text);
+  font-weight: 600;
+  font-size: 12px;
+}
+.detail-email {
+  color: #5f6d80;
+  font-size: 10.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 190px;
+}
+.detail-time {
+  margin-left: auto;
+  white-space: nowrap;
 }
 .detail-sha {
   margin-top: 6px;
