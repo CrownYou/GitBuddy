@@ -338,6 +338,12 @@ export default function App() {
     setDialog({ kind: 'create-repo' })
   }, [dir, appInfo])
 
+  const openClone = useCallback(() => {
+    setCloneUrl('')
+    setCloneName('')
+    setDialog({ kind: 'clone' })
+  }, [])
+
   const submitCreateRepo = useCallback(async () => {
     if (!createParent || !createName.trim()) return
     setBusy(true)
@@ -1084,9 +1090,7 @@ export default function App() {
                     role="menuitem"
                     onClick={() => {
                       setRepoMenuOpen(false)
-                      setCloneUrl('')
-                      setCloneName('')
-                      setDialog({ kind: 'clone' })
+                      openClone()
                     }}
                   >
                     克隆远程仓库
@@ -1231,7 +1235,12 @@ export default function App() {
           </aside>
         </main>
       ) : (
-        <Welcome busy={busy} onPick={openRepo} onCreate={openCreateRepo} />
+        <Welcome
+          busy={busy}
+          onPick={openRepo}
+          onCreate={openCreateRepo}
+          onClone={openClone}
+        />
       )}
 
       {dialog?.kind === 'create' && (
@@ -2088,10 +2097,12 @@ function Welcome({
   busy,
   onPick,
   onCreate,
+  onClone,
 }: {
   busy: boolean
   onPick: () => void
   onCreate: () => void
+  onClone: () => void
 }) {
   return (
     <div className="welcome">
@@ -2102,10 +2113,13 @@ function Welcome({
         </p>
         <div className="welcome-actions">
           <button type="button" className="btn btn-primary btn-lg" onClick={onPick} disabled={busy}>
-            打开一个 Git 仓库
+            打开仓库
           </button>
           <button type="button" className="btn btn-lg" onClick={onCreate} disabled={busy}>
-            新建一个仓库
+            新建仓库
+          </button>
+          <button type="button" className="btn btn-lg" onClick={onClone} disabled={busy}>
+            克隆远程仓库
           </button>
         </div>
         <ol className="welcome-steps">
@@ -2119,7 +2133,9 @@ function Welcome({
             <strong>看左边</strong> 三个区（工作区 → 暂存区 → 本地仓库）告诉你东西现在停在哪一步。
           </li>
         </ol>
-        <p className="welcome-tip">还没有仓库？随便选一个装了 Git 的文件夹就行，或者新建一个空的。</p>
+        <p className="welcome-tip">
+          还没有仓库？打开一个已有的、新建一个空的，或者从 GitHub / Gitee 克隆一份下来。
+        </p>
       </div>
     </div>
   )
