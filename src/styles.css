@@ -82,8 +82,11 @@ button {
   flex: none;
 }
 .brand-mark {
-  font-size: 19px;
-  line-height: 1;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: block;
+  flex: none;
 }
 .brand-name {
   font-weight: 650;

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import brandIcon from '../assets/icon.svg'
 import { api, initialRepo } from './api'
 import { layoutGraph } from './graph'
 import { CommitGraph } from './components/CommitGraph'
@@ -880,7 +881,7 @@ export default function App() {
     <div className="app">
       <header className="app-header">
         <div className="brand">
-          <span className="brand-mark">🐟</span>
+          <img className="brand-mark" src={brandIcon} alt="" />
           <span className="brand-name">GitBuddy</span>
         </div>
         {dir && (

@@ -18,6 +18,15 @@ const initialRepo = argValue('repo')
 
 let mainWindow = null
 
+/** 窗口与任务栏图标：打包后在 resources 里，开发时在项目根目录 */
+function appIconPath() {
+  const candidates = [
+    path.join(app.getAppPath(), 'assets', 'icon.png'),
+    path.join(process.resourcesPath || '', 'assets', 'icon.png'),
+  ]
+  return candidates.find((file) => fs.existsSync(file)) || undefined
+}
+
 function createWindow() {
   const additionalArguments = []
   if (initialRepo) additionalArguments.push(`--gitbuddy-repo=${initialRepo}`)
@@ -29,6 +38,7 @@ function createWindow() {
     minHeight: 640,
     backgroundColor: '#0e1116',
     title: 'GitBuddy',
+    icon: appIconPath(),
     autoHideMenuBar: true,
     show: false,
     webPreferences: {
