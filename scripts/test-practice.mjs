@@ -32,7 +32,11 @@ check(
   scenarios.length === 9,
   scenarios.map((s) => s.id).join(','),
 )
-check('场景带章节号', scenarios.every((s) => /^第 \d 章$/.test(s.chapter)), scenarios[0]?.chapter)
+check(
+  '场景带章节号',
+  scenarios.every((s) => /^第 \d 章( · 进阶)?$/.test(s.chapter)),
+  scenarios[0]?.chapter,
+)
 
 /* 1. 四层模型 */
 await practice.buildScenario(dst, 'four-zones')

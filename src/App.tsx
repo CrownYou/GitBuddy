@@ -79,6 +79,7 @@ type BranchDialog =
   | { kind: 'undo' }
   | { kind: 'undo-merge' }
   | { kind: 'open-repo' }
+  | { kind: 'syllabus' }
   | null
 
 export default function App() {
@@ -115,6 +116,7 @@ export default function App() {
   const authTokenRef = useRef<HTMLInputElement | null>(null)
   const [recentRepos, setRecentRepos] = useState<RecentRepo[]>(() => readRecent())
   const [missingRepos, setMissingRepos] = useState<string[]>([])
+  const [docText, setDocText] = useState('')
 
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([])
   const [practiceScenarios, setPracticeScenarios] = useState<PracticeScenario[]>([])
@@ -805,6 +807,24 @@ export default function App() {
         }
       })
       .catch(() => setPracticeState(null))
+    return () => {
+      alive = false
+    }
+  }, [dialog])
+
+  // 打开课程大纲时把 md 读进来
+  useEffect(() => {
+    if (dialog?.kind !== 'syllabus') return
+    let alive = true
+    setDocText('')
+    api
+      .readDoc('课程大纲.md')
+      .then((text) => {
+        if (alive) setDocText(text)
+      })
+      .catch((err) => {
+        if (alive) setDocText(`读不到课程大纲：${toMessage(err)}`)
+      })
     return () => {
       alive = false
     }
@@ -1582,6 +1602,13 @@ export default function App() {
               <button
                 type="button"
                 className="btn"
+                onClick={() => setDialog({ kind: 'syllabus' })}
+              >
+                看课程大纲
+              </button>
+              <button
+                type="button"
+                className="btn"
                 disabled={busy}
                 onClick={() => void loadPracticeState(practicePath)}
               >
@@ -1646,11 +1673,31 @@ export default function App() {
               ) : (
                 <div className="merge-state">
                   左边选一个场景点「开始」，会生成对应的练习仓库并自动打开。
-                  练习仓库在 <code>{practiceLabel || '文档\\GitBuddy练习\\练习仓库'}</code>，点「开始」会重建它。
+                  练习仓库在 <code>{practiceLabel || '.practice\\练习仓库'}</code>，点「开始」会重建它。
                 </div>
               )}
             </div>
           </div>
+        </Dialog>
+      )}
+
+      {dialog?.kind === 'syllabus' && (
+        <Dialog
+          title="课程大纲"
+          wide
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <button type="button" className="btn" onClick={() => setDialog({ kind: 'practice' })}>
+                返回练习
+              </button>
+              <button type="button" className="btn btn-primary" onClick={() => setDialog(null)}>
+                关闭
+              </button>
+            </>
+          }
+        >
+          <pre className="doc-view">{docText || '正在读取……'}</pre>
         </Dialog>
       )}
 

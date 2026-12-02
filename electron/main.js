@@ -229,6 +229,18 @@ handle('practiceBuild', async (id) => {
 handle('practiceCheck', (dir) => practice.checkScenario(dir))
 handle('practiceMark', (dir, taskId, done) => practice.markTask(dir, taskId, done))
 
+/** 只允许读 docs 目录下的 .md，别变成任意文件读取 */
+handle('readDoc', async (name) => {
+  if (!/^[\w\u4e00-\u9fa5.-]+\.md$/.test(name)) throw new Error('不支持的文档名')
+  const roots = [path.join(app.getAppPath(), 'docs'), path.join(process.resourcesPath || '', 'docs')]
+  for (const root of roots) {
+    const full = path.join(root, name)
+    if (!full.startsWith(root)) continue
+    if (fs.existsSync(full)) return fs.readFileSync(full, 'utf8')
+  }
+  throw new Error(`找不到文档：${name}`)
+})
+
 /* ------------------------------------------------------------ 命令历史 */
 
 handle('gitCommands', () => git.commands())

@@ -609,7 +609,7 @@ const SCENARIOS = [
 
   {
     id: 'remote-conflict',
-    chapter: '第 8 章',
+    chapter: '第 8 章 · 进阶',
     title: '拉取撞上冲突',
     summary: '队友改了你也在改的那一行——先合并、再解决、最后推送。',
     background:
