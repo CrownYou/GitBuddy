@@ -20,6 +20,8 @@ import type {
 
 interface GitBuddyBridge {
   initialRepo: string | null
+  /** 截图用：打开时直接弹出的对话框 */
+  shotDialog: string
   setZoom(factor: number): void
   env(): Promise<EnvInfo>
   pickRepo(): Promise<string | null>
@@ -139,6 +141,7 @@ function needBridge(): GitBuddyBridge {
 
 export const hasBridge = Boolean(bridge)
 export const initialRepo = bridge?.initialRepo ?? null
+export const shotDialog = bridge?.shotDialog ?? ''
 
 export const api = {
   setZoom: (factor: number) => {

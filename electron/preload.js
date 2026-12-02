@@ -17,6 +17,8 @@ const invoke = async (channel, ...args) => {
 
 contextBridge.exposeInMainWorld('gitbuddy', {
   initialRepo: repoArg ? repoArg.slice('--gitbuddy-repo='.length) : null,
+  /** 截图用：GITBUDDY_SHOT_DIALOG=create / merge:feature/api / practice … */
+  shotDialog: process.env.GITBUDDY_SHOT_DIALOG || '',
   setZoom: (factor) => webFrame.setZoomFactor(factor),
   env: () => invoke('env'),
   pickRepo: () => invoke('pickRepo'),

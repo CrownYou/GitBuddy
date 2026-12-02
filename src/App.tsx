@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import brandIcon from '../assets/icon.svg'
-import { api, initialRepo } from './api'
+import { api, initialRepo, shotDialog } from './api'
 import { layoutGraph } from './graph'
 import { CommitGraph } from './components/CommitGraph'
 import { CommandLog } from './components/CommandLog'
@@ -158,6 +158,20 @@ export default function App() {
 
   /** 当前打开的仓库路径，用来判断"换仓库了没有" */
   const currentDirRef = useRef<string | null>(null)
+
+  // 截图专用：GITBUDDY_SHOT_DIALOG=create / merge:feature/api / practice …
+  // 只在设置了环境变量时生效，正常使用不受影响
+  useEffect(() => {
+    if (!shotDialog) return
+    const [kind, arg] = shotDialog.split(':')
+    if (kind === 'merge' && arg) {
+      setNoFf(false)
+      setDialog({ kind: 'merge', branch: arg })
+      return
+    }
+    const simple = ['create', 'practice', 'create-repo', 'clone', 'open-repo', 'about', 'set-remote']
+    if (simple.includes(kind)) setDialog({ kind } as BranchDialog)
+  }, [])
 
   // 推送 / 拉取 / 克隆的实时进度
   useEffect(() => {

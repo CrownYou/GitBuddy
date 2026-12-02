@@ -309,7 +309,26 @@ handle('openDocsFolder', async () => {
 
 /* ------------------------------------------------------------ 命令历史 */
 
-handle('gitCommands', () => git.commands())
+handle('gitCommands', async () => {
+  // 截图专用：先在一个临时仓库里跑几条真实写命令，让「命令历史」有内容。
+  // 只在设置了 GITBUDDY_SHOT_CMDS 时触发。
+  const seedDir = process.env.GITBUDDY_SHOT_CMDS
+  if (seedDir && git.commands().length === 0 && fs.existsSync(seedDir)) {
+    const steps = [
+      ['add', '--', 'src/main.c'],
+      ['commit', '-m', '加上 init 调用'],
+      ['add', '--', 'src/todo.md'],
+    ]
+    for (const step of steps) {
+      try {
+        await git.run(step, seedDir)
+      } catch {
+        // 截图辅助而已，失败就跳过
+      }
+    }
+  }
+  return git.commands()
+})
 handle('gitCommandsClear', () => {
   git.clearCommands()
   return true
