@@ -6,6 +6,7 @@ const fs = require('node:fs')
 const git = require('./git')
 const secrets = require('./secrets')
 const practice = require('./practice')
+const sponsor = require('./sponsor')
 
 const argv = process.argv.slice(1)
 const argValue = (name) => {
@@ -246,6 +247,9 @@ handle('appInfo', () => ({
   node: process.versions.node,
   repo: path.resolve(__dirname, '..'),
 }))
+
+/** 赞助二维码：解密后以 data URL 交给界面，磁盘上只有密文 */
+handle('sponsorImage', () => sponsor.dataUrl())
 
 /** 打开 docs 文件夹，用系统里顺手的程序看课程大纲 */
 handle('openDocsFolder', async () => {

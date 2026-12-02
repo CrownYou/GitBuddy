@@ -94,6 +94,8 @@ interface GitBuddyBridge {
     node: string
     repo: string
   }>
+  /** 赞助二维码（解密后的 data URL；数据被改动过会返回 null） */
+  sponsorImage(): Promise<string | null>
   revealPath(
     dir: string,
     rel?: string | null,
@@ -182,6 +184,7 @@ export const api = {
     needBridge().practiceMark(dir, taskId, done),
   openDocsFolder: () => needBridge().openDocsFolder(),
   appInfo: () => needBridge().appInfo(),
+  sponsorImage: () => needBridge().sponsorImage(),
   revealPath: (dir: string, rel?: string | null) => needBridge().revealPath(dir, rel ?? null),
   gitCommands: () => needBridge().gitCommands(),
   gitCommandsClear: () => needBridge().gitCommandsClear(),

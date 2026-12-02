@@ -62,6 +62,7 @@ contextBridge.exposeInMainWorld('gitbuddy', {
   practiceMark: (dir, taskId, done) => invoke('practiceMark', dir, taskId, done),
   openDocsFolder: () => invoke('openDocsFolder'),
   appInfo: () => invoke('appInfo'),
+  sponsorImage: () => invoke('sponsorImage'),
   revealPath: (dir, rel) => invoke('revealPath', dir, rel),
   gitCommands: () => invoke('gitCommands'),
   gitCommandsClear: () => invoke('gitCommandsClear'),

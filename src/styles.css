@@ -865,9 +865,21 @@ button {
   letter-spacing: 0.5px;
 }
 .sponsor-qr {
-  width: 190px;
-  border-radius: 8px;
+  width: 176px;
+  border-radius: 10px;
   display: block;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+.sponsor-missing {
+  width: 176px;
+  padding: 16px 10px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  font-size: 10.5px;
+  line-height: 1.7;
+  color: var(--amber);
+  text-align: center;
 }
 .sponsor-note {
   margin: 0;

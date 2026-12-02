@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import brandIcon from '../assets/icon.svg'
-import sponsorQr from '../assets/sponsor-wechat.png'
 import { api, initialRepo } from './api'
 import { layoutGraph } from './graph'
 import { CommitGraph } from './components/CommitGraph'
@@ -123,6 +122,7 @@ export default function App() {
     electron: string
     chrome: string
   } | null>(null)
+  const [sponsorSrc, setSponsorSrc] = useState<string | null>(null)
 
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([])
   const [practiceScenarios, setPracticeScenarios] = useState<PracticeScenario[]>([])
@@ -142,6 +142,10 @@ export default function App() {
       .appInfo()
       .then((info) => setAppInfo(info))
       .catch(() => setAppInfo(null))
+    api
+      .sponsorImage()
+      .then((src) => setSponsorSrc(src))
+      .catch(() => setSponsorSrc(null))
   }, [])
 
   const dir = snapshot?.repo.toplevel ?? null
@@ -1757,7 +1761,15 @@ export default function App() {
 
             <aside className="about-sponsor">
               <div className="sponsor-title">赞助作者</div>
-              <img className="sponsor-qr" src={sponsorQr} alt="微信收款码" />
+              {sponsorSrc ? (
+                <img className="sponsor-qr" src={sponsorSrc} alt="微信收款码" />
+              ) : (
+                <div className="sponsor-missing">
+                  二维码数据校验失败或缺失，已停止显示。
+                  <br />
+                  （文件可能被改动过，请重新安装 GitBuddy）
+                </div>
+              )}
               <p className="sponsor-note">
                 如果 GitBuddy 帮你少踩了几个坑，可以扫码请作者喝杯咖啡。
                 <br />
