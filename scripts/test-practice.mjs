@@ -176,11 +176,29 @@ check(
 )
 
 const beforePull = await practice.checkScenario(dst)
-check('拉取前：三项都未完成', doneIds(beforePull).length === 0, doneIds(beforePull).join(','))
+check('拉取前：四项都未完成', doneIds(beforePull).length === 0, doneIds(beforePull).join(','))
+
+/* 只 fetch 不 pull —— 这正是用户踩到的坑，必须只过第一关 */
+await git.fetchRemote(dst)
+state = await practice.checkScenario(dst)
+check(
+  '只点「检查远程」时，只有第一关通过',
+  doneIds(state).join(',') === 'check',
+  doneIds(state).join(','),
+)
+check(
+  '检查远程不会把队友的文件写进工作区',
+  !fs.existsSync(path.join(dst, '队友的更新.md')),
+  '',
+)
 
 await git.pullRemote(dst)
 state = await practice.checkScenario(dst)
-check('拉取后：队友的提交到了本地', doneIds(state).includes('pull'), doneIds(state).join(','))
+check(
+  '拉取后：前两关通过',
+  doneIds(state).join(',') === 'check,pull',
+  doneIds(state).join(','),
+)
 check('拉取后能读到队友的文件', fs.existsSync(path.join(dst, '队友的更新.md')), '')
 
 write('README.md', '# 练习：推送与拉取\n\n我在本地又加了一行。\n')
@@ -188,7 +206,7 @@ await git.stage(dst, ['README.md'])
 await git.commit(dst, '本地补充一行说明', '')
 await git.pushBranch(dst)
 state = await practice.checkScenario(dst)
-check('推送后：三项全过', allDone(state), doneIds(state).join(','))
+check('推送后：四项全过', allDone(state), doneIds(state).join(','))
 
 /* 8. 手动标记能兜底，也能撤销 */
 await practice.buildScenario(dst, 'first-commit')

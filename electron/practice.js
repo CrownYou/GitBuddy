@@ -527,11 +527,20 @@ const SCENARIOS = [
     },
     tasks: [
       {
+        id: 'check',
+        title: '先「检查远程」：看看自己和远程差多少',
+        why: '点「检查远程」执行的是 git fetch——它只把远程的最新情况取回来，不改你的工作区、也不动你的提交。做完之后，提交图上会多出队友那一行（挂着 origin/main 徽标），你就能先看清他改了什么，再决定要不要拉。这一步的意义在于：不检查就直接拉，等于闭着眼睛把别人的代码合进来。',
+        how: '点提交图右上角的「检查远程」。然后看那个标签：它会从「同步」变成「落后 origin/main 1 个提交」，图上也会多出一行「队友：补充更新说明」。注意这时你的 main 还没动。',
+        check: async (ctx) =>
+          // 已经拉过（说明也检查过了），或者刚刚检查出"远程有我还没有的提交"
+          ctx.pulled() || (await ctx.trackingAhead()),
+      },
+      {
         id: 'pull',
         title: '把队友的提交拉下来',
-        why: '远程仓库比你多了一个提交（队友推的），所以你的本地是"落后"的。这时候直接推送会被 Git 拒绝——因为推上去等于让服务器丢掉队友的工作。正确顺序永远是先拉、再推。',
-        how: '先点左栏「远程仓库」里的「推送」试一下——会被拒绝，这是正常的，记住这个提示。然后点「拉取」，队友那个提交就下来了。',
-        check: (ctx) => ctx.log.some((commit) => commit.subject.includes('队友')),
+        why: '拉取 = 检查远程（fetch）+ 合并（merge）。它会把远程的新提交真正接进你的分支，文件也会出现在你的工作区。远程比你多一个提交时，直接推送会被 Git 拒绝——因为推上去等于让服务器丢掉队友的工作。正确顺序永远是先拉、再推。',
+        how: '先点「推送」试一下——会被拒绝（! [rejected]，fetch first），这是正常的，记住这个提示。然后点「拉取」，队友那个提交和「队友的更新.md」就一起下来了。',
+        check: async (ctx) => ctx.pulled() && (await ctx.remoteMergedIntoHead()),
       },
       {
         id: 'push',
@@ -635,6 +644,28 @@ async function checkScenario(dir) {
       } catch {
         return false
       }
+    },
+    /**
+     * 远程的 main 是不是已经在我的历史里（= 真的拉下来了）。
+     * 注意不能用"日志里有没有这条提交"来判断——git log --all 会把
+     * fetch 回来的远程提交也列出来，那样只点一下「检查远程」就会误判成已拉取。
+     */
+    async remoteMergedIntoHead() {
+      const remote = await ctx.remoteMain()
+      if (!remote || !ctx.head) return false
+      return git.isAncestor(dir, remote, 'HEAD')
+    },
+    /** 队友那个文件真的出现在工作区了（只有 pull 才会写下来） */
+    pulled: () => fs.existsSync(path.join(dir, '队友的更新.md')),
+    /**
+     * 本地的 origin/main（远程跟踪分支）是不是比 HEAD 新。
+     * 只有 fetch 才会更新这个引用，所以它能区分"检查过远程"和"没检查过"。
+     * 注意不能拿裸仓库里的 main 来判断——那是真实远程，一直比本地新。
+     */
+    async trackingAhead() {
+      const track = (await raw(['rev-parse', '--verify', '--quiet', 'origin/main'], '')).trim()
+      if (!track) return false
+      return !(await git.isAncestor(dir, track, 'HEAD'))
     },
     async aheadOf(branch) {
       return Number(await raw(['rev-list', '--count', `main..${branch}`], '0'))

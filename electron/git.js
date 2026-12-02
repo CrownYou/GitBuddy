@@ -593,6 +593,17 @@ async function commitPatch(dir, sha, file) {
 
 /* ---------------------------------------------------------------- 撤销支撑 */
 
+/** a 是不是 b 的祖先（用来判断"远程的提交我这边有没有"） */
+async function isAncestor(dir, ancestor, descendant) {
+  if (!ancestor || !descendant) return false
+  try {
+    await run(['merge-base', '--is-ancestor', ancestor, descendant], dir)
+    return true
+  } catch {
+    return false
+  }
+}
+
 async function revParse(dir, ref) {
   const result = await runResult(['rev-parse', '--verify', '--quiet', ref], dir)
   return result.code === 0 ? result.stdout.trim() : ''
@@ -1136,6 +1147,7 @@ module.exports = {
   pullRemote,
   pushBranch,
   revParse,
+  isAncestor,
   resetTo,
   mergeEvidence,
   run,
