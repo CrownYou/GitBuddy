@@ -192,11 +192,20 @@ handle('openExternal', async (url) => {
 
 /* ---------------------------------------------------------------- 练习 */
 
+/**
+ * 练习仓库跟软件走同一个磁盘：开发时放在项目目录下，别占 C 盘。
+ * 打包后如果安装目录不可写，practice.js 会自动退回「文档」。
+ */
+function practiceBase() {
+  return app.isPackaged ? path.dirname(app.getAppPath()) : app.getAppPath()
+}
+
 handle('practiceDir', () => {
   const documents = app.getPath('documents')
+  const base = practiceBase()
   return {
-    dir: practice.defaultDir(documents),
-    label: practice.dirLabel(documents),
+    dir: practice.defaultDir(documents, base),
+    label: practice.dirLabel(documents, base),
   }
 })
 
@@ -204,13 +213,14 @@ handle('practiceScenarios', () => practice.listScenarios())
 
 handle('practiceBuild', async (id) => {
   const documents = app.getPath('documents')
-  const dir = practice.defaultDir(documents)
+  const base = practiceBase()
+  const dir = practice.defaultDir(documents, base)
   await practice.buildScenario(dir, id)
   // 场景是用 git 命令造出来的，别让它把命令历史刷满
   git.clearCommands()
   return {
     dir,
-    label: practice.dirLabel(documents),
+    label: practice.dirLabel(documents, base),
     scenarioId: id,
     snapshot: await git.openRepo(dir),
   }

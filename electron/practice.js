@@ -514,7 +514,7 @@ const SCENARIOS = [
     title: '推送与拉取',
     summary: '用本机的一个"假远程"练 push 和 pull，不需要注册账号、不需要网络。',
     background:
-      '真实协作里有两份仓库：你电脑上这份，和服务器上那份。别人先推了一个提交到服务器，你的本地就落后了——这时直接推送会被拒绝，必须先拉。这个场景在你自己电脑上造了一个"假服务器"（一个裸仓库），把这一整套走一遍：先被拒绝，再拉取，再推送，最后两边一致。',
+      '真实协作里有两份仓库：你电脑上这份，和服务器上那份。别人先推了一个提交到服务器，你的本地就落后了——这时直接推送会被拒绝，必须先拉。这个场景在你自己电脑上造了一个"假服务器"（一个裸仓库），把这一整套走一遍：先被拒绝，再拉取，再推送，最后两边一致。前面几章你可能已经顺手点过「推送」了——那正是这一章要讲清楚的事：推送到底推了什么、什么时候会被拒绝。',
     goal: '理解 origin、上游分支、ahead / behind，并亲手完成一次"先拉后推"。',
     async build(dir) {
       const run = (args) => git.run(args, dir)
@@ -908,13 +908,42 @@ async function checkScenario(dir) {
   }
 }
 
-function defaultDir(documentsPath) {
-  return path.join(documentsPath, 'GitBuddy练习', '练习仓库')
+/**
+ * 练习仓库放哪：优先放在"软件自己所在的文件夹"（跟着软件走所在的磁盘），
+ * 这样装在 D 盘的用户不会往 C 盘塞东西。软件目录不可写时才退回「文档」。
+ * 需要强制指定时用环境变量 GITBUDDY_PRACTICE_ROOT。
+ */
+function practiceRoot(documentsPath, appRoot) {
+  const fromEnv = process.env.GITBUDDY_PRACTICE_ROOT
+  if (fromEnv && fromEnv.trim()) return path.resolve(fromEnv.trim())
+
+  // appRoot 由主进程传入（开发时是项目目录，打包后是安装目录的上一级）
+  const base = appRoot && appRoot.trim() ? appRoot : process.cwd()
+  const local = path.join(base, '.practice')
+  try {
+    fs.mkdirSync(local, { recursive: true })
+    fs.accessSync(local, fs.constants.W_OK)
+    return local
+  } catch {
+    return path.join(documentsPath, 'GitBuddy练习')
+  }
+}
+
+function defaultDir(documentsPath, appRoot) {
+  return path.join(practiceRoot(documentsPath, appRoot), '练习仓库')
 }
 
 /** 界面上展示用的相对位置，别甩一长串绝对路径给用户 */
-function dirLabel(documentsPath) {
-  return path.join('文档', 'GitBuddy练习', '练习仓库')
+function dirLabel(documentsPath, appRoot) {
+  const dir = defaultDir(documentsPath, appRoot)
+  const base = appRoot && appRoot.trim() ? appRoot : process.cwd()
+  const rel = path.relative(base, dir)
+  if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) return rel
+  const underDocs = path.relative(documentsPath, dir)
+  if (underDocs && !underDocs.startsWith('..') && !path.isAbsolute(underDocs)) {
+    return path.join('文档', underDocs)
+  }
+  return path.basename(dir)
 }
 
 /** 远程场景用的「假服务器」：放在练习仓库旁边的一个裸仓库 */
