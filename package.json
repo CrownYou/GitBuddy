@@ -10,6 +10,7 @@
     "build": "vite build",
     "start": "electron .",
     "typecheck": "tsc --noEmit",
+    "package:student": "node scripts/package-student.mjs",
     "test": "node scripts/test-stage2.mjs && node scripts/test-branches.mjs && node scripts/test-merge.mjs && node scripts/test-conflict.mjs && node scripts/test-remote.mjs && node scripts/test-undo.mjs && node scripts/test-practice.mjs"
   },
   "dependencies": {

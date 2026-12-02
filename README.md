@@ -4,6 +4,22 @@
 
 技术路线：Electron + 直接调用系统已安装的 Git。界面上的每一步都对应一条真实的 `git` 命令，行为和命令行完全一致。
 
+## 仓库结构
+
+```
+D:\MyProjects\GitLarken\
+    开发版\       ← 本目录：源码、脚本、文档（含 .git）
+    学生版\       ← 免安装绿色版：双击 GitBuddy.exe 直接运行，283 MB
+```
+
+学生版是把「开发版」构建后的产物（`dist/` + `electron/` + `assets/` + `docs/`）放进 Electron 运行时里。
+改了代码之后重新生成学生版：
+
+```bash
+pnpm build                                   # 生成 dist/
+robocopy ..\学生版\resources\app\dist .\dist # 或者按 README 末尾的打包步骤重来
+```
+
 ## 教学材料
 
 | 文档 | 内容 |
