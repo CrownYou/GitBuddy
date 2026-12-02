@@ -79,7 +79,6 @@ type BranchDialog =
   | { kind: 'undo' }
   | { kind: 'undo-merge' }
   | { kind: 'open-repo' }
-  | { kind: 'syllabus' }
   | null
 
 export default function App() {
@@ -116,7 +115,6 @@ export default function App() {
   const authTokenRef = useRef<HTMLInputElement | null>(null)
   const [recentRepos, setRecentRepos] = useState<RecentRepo[]>(() => readRecent())
   const [missingRepos, setMissingRepos] = useState<string[]>([])
-  const [docText, setDocText] = useState('')
 
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([])
   const [practiceScenarios, setPracticeScenarios] = useState<PracticeScenario[]>([])
@@ -807,24 +805,6 @@ export default function App() {
         }
       })
       .catch(() => setPracticeState(null))
-    return () => {
-      alive = false
-    }
-  }, [dialog])
-
-  // 打开课程大纲时把 md 读进来
-  useEffect(() => {
-    if (dialog?.kind !== 'syllabus') return
-    let alive = true
-    setDocText('')
-    api
-      .readDoc('课程大纲.md')
-      .then((text) => {
-        if (alive) setDocText(text)
-      })
-      .catch((err) => {
-        if (alive) setDocText(`读不到课程大纲：${toMessage(err)}`)
-      })
     return () => {
       alive = false
     }
@@ -1602,9 +1582,12 @@ export default function App() {
               <button
                 type="button"
                 className="btn"
-                onClick={() => setDialog({ kind: 'syllabus' })}
+                title="在资源管理器里打开 docs 文件夹（课程大纲、使用说明都在里面）"
+                onClick={() => {
+                  void api.openDocsFolder().catch((err) => setError(toMessage(err)))
+                }}
               >
-                看课程大纲
+                打开文档文件夹
               </button>
               <button
                 type="button"
@@ -1678,26 +1661,6 @@ export default function App() {
               )}
             </div>
           </div>
-        </Dialog>
-      )}
-
-      {dialog?.kind === 'syllabus' && (
-        <Dialog
-          title="课程大纲"
-          wide
-          onClose={() => setDialog(null)}
-          footer={
-            <>
-              <button type="button" className="btn" onClick={() => setDialog({ kind: 'practice' })}>
-                返回练习
-              </button>
-              <button type="button" className="btn btn-primary" onClick={() => setDialog(null)}>
-                关闭
-              </button>
-            </>
-          }
-        >
-          <pre className="doc-view">{docText || '正在读取……'}</pre>
         </Dialog>
       )}
 

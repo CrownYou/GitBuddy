@@ -85,8 +85,8 @@ interface GitBuddyBridge {
     taskId: string,
     done: boolean,
   ): Promise<Record<string, boolean>>
-  /** 读取 docs 目录下的 Markdown（课程大纲等） */
-  readDoc(name: string): Promise<string>
+  /** 在资源管理器里打开 docs 文件夹（课程大纲、使用说明都在里面） */
+  openDocsFolder(): Promise<string>
   revealPath(
     dir: string,
     rel?: string | null,
@@ -173,7 +173,7 @@ export const api = {
   practiceCheck: (dir: string) => needBridge().practiceCheck(dir),
   practiceMark: (dir: string, taskId: string, done: boolean) =>
     needBridge().practiceMark(dir, taskId, done),
-  readDoc: (name: string) => needBridge().readDoc(name),
+  openDocsFolder: () => needBridge().openDocsFolder(),
   revealPath: (dir: string, rel?: string | null) => needBridge().revealPath(dir, rel ?? null),
   gitCommands: () => needBridge().gitCommands(),
   gitCommandsClear: () => needBridge().gitCommandsClear(),

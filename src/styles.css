@@ -761,21 +761,6 @@ button {
   border-radius: 0 5px 5px 0;
 }
 
-/* 课程大纲：直接按原文排版，保留表格的可读性 */
-.doc-view {
-  margin: 0;
-  padding: 4px 2px 12px;
-  max-height: 68vh;
-  overflow: auto;
-  white-space: pre-wrap;
-  word-break: break-word;
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  font-size: 11.5px;
-  line-height: 1.75;
-  color: var(--text-dim);
-  tab-size: 2;
-}
-
 .practice-loading {
   flex: none;
   padding: 8px 14px;
