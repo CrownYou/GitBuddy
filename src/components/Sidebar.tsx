@@ -164,6 +164,14 @@ export function Sidebar({
                   <button type="button" className="ref-btn" onClick={() => onCheckoutRemote(b.name)}>
                     检出
                   </button>
+                  <button
+                    type="button"
+                    className="ref-btn"
+                    title="把远程分支合并进当前分支（等价于 git merge origin/xxx）"
+                    onClick={() => onMergeBranch(b.name)}
+                  >
+                    合并
+                  </button>
                 </span>
               </li>
             ))}

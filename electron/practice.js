@@ -567,6 +567,95 @@ const SCENARIOS = [
       },
     ],
   },
+
+  {
+    id: 'remote-conflict',
+    chapter: '第 8 章',
+    title: '拉取撞上冲突',
+    summary: '队友改了你也在改的那一行——先合并、再解决、最后推送。',
+    background:
+      '上一关是"远程多一个提交、你本地没动"，快进一下就完事了。真实情况往往更麻烦：队友改的正好是你也在改的那一行。这时 git pull 会直接失败（不能快进），Git 不会替你决定留谁的版本。正确做法是把远程分支合并进来，正面处理这次冲突。',
+    goal: '掌握"本地与远程分叉"时的完整流程：检查 → 合并远程分支 → 解决冲突 → 完成合并 → 推送。',
+    async build(dir) {
+      const run = (args) => git.run(args, dir)
+      const bare = remoteBarePath(dir)
+
+      fs.rmSync(bare, { recursive: true, force: true })
+      await run(['init', '--bare', '-b', 'main', bare, '--quiet'])
+
+      await run(['init', '-b', 'main', '--quiet'])
+      await run(['config', 'user.name', '练习生'])
+      await run(['config', 'user.email', 'practice@example.com'])
+      await run(['config', 'core.autocrlf', 'false'])
+      writeFile(dir, 'README.md', '# 练习：拉取撞上冲突\n\n队友和你改了同一个文件的同一行。\n')
+      writeFile(dir, 'src/main.c', 'int main(void) {\n    return 0;\n}\n')
+      await run(['add', '-A'])
+      await run(['commit', '-m', '初始化项目', '--quiet'])
+      writeFile(dir, 'src/student.c', 'void student_list(void) {}\n')
+      await run(['add', '-A'])
+      await run(['commit', '-m', '增加学生列表', '--quiet'])
+
+      await run(['remote', 'add', 'origin', bare])
+      await run(['push', '-u', 'origin', 'main', '--quiet'])
+
+      // 队友改的正是同一行：return 0; → return 2;
+      const mate = path.join(os.tmpdir(), `gitbuddy-mate-${Date.now()}`)
+      fs.rmSync(mate, { recursive: true, force: true })
+      try {
+        await run(['clone', bare, mate, '--quiet'])
+        await git.run(['config', 'user.name', '队友小美'], mate)
+        await git.run(['config', 'user.email', 'teammate@example.com'], mate)
+        fs.writeFileSync(path.join(mate, 'src/main.c'), 'int main(void) {\n    return 2;\n}\n', 'utf8')
+        await git.run(['add', '-A'], mate)
+        await git.run(['commit', '-m', '队友：返回值改成 2', '--quiet'], mate)
+        await git.run(['push', 'origin', 'main', '--quiet'], mate)
+      } finally {
+        try {
+          fs.rmSync(mate, { recursive: true, force: true })
+        } catch {
+          // 临时目录删不掉不影响练习
+        }
+      }
+    },
+    tasks: [
+      {
+        id: 'check',
+        title: '先看看远程有什么变化',
+        why: '点「检查远程」执行 git fetch。这时标签会变成"落后 1 个提交"——队友把他那份也推上去了，而你本地还停在老版本。',
+        how: '点提交图右上角的「检查远程」，看标签是不是变成「落后 origin/main 1 个提交」。',
+        check: async (ctx) => ctx.pulled() || (await ctx.trackingAhead()),
+      },
+      {
+        id: 'edit',
+        title: '本地也改同一行，并提交',
+        why: '要制造分叉，你本地也得往前走一步。故意改同一行，等会儿才会撞上冲突——这正是真实协作里最常见的情形：两个人不约而同修了同一个地方。',
+        how: '打开 src/main.c，把 `return 0;` 改成 `return 1;`，保存 → 刷新 → 暂存 → 提交（说明写"本地：返回值改成 1"）。',
+        file: 'src/main.c',
+        check: (ctx) => ctx.status.ahead >= 1 && ctx.status.behind >= 1,
+      },
+      {
+        id: 'merge',
+        title: '合并远程分支，并解决冲突',
+        why: '现在点「拉取」会失败——提示不能快进，因为两边都往前走了。这不是错误，是 Git 在说"得先合并"。正确做法：在左栏「远程分支」里对 origin/main 点「合并」，弹窗会预告冲突，点「仍然合并」，然后逐个文件选一个版本，最后点「完成合并」。',
+        how: '① 先点一次「拉取」看看它怎么拒绝你（正常现象）；② 左栏「远程分支」→ origin/main →「合并」→「仍然合并」；③ 右边冲突面板选「用我的」或「用他的」；④ 点「完成合并」。',
+        file: 'src/main.c',
+        check: (ctx) =>
+          !ctx.state.merging &&
+          ctx.mergesOnMain >= 1 &&
+          !ctx.readFile('src/main.c').includes('<<<<<<<'),
+      },
+      {
+        id: 'push',
+        title: '推送上去，两边重新一致',
+        why: '合并之后你的本地包含了双方的历史，远程的 main 成了你的祖先，这次推送才是快进，服务器会接受。',
+        how: '点左栏「远程仓库」里的「推送」。',
+        check: async (ctx) => {
+          const remote = await ctx.remoteMain()
+          return Boolean(remote) && remote === ctx.head
+        },
+      },
+    ],
+  },
 ]
 
 /* ------------------------------------------------------------------ 接口 */

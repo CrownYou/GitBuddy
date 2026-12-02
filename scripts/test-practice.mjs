@@ -28,8 +28,8 @@ const doneIds = (state) => state.tasks.filter((t) => t.done).map((t) => t.id)
 /* 0. 场景清单 */
 const scenarios = practice.listScenarios()
 check(
-  '场景数量为 8',
-  scenarios.length === 8,
+  '场景数量为 9',
+  scenarios.length === 9,
   scenarios.map((s) => s.id).join(','),
 )
 check('场景带章节号', scenarios.every((s) => /^第 \d 章$/.test(s.chapter)), scenarios[0]?.chapter)
@@ -208,7 +208,56 @@ await git.pushBranch(dst)
 state = await practice.checkScenario(dst)
 check('推送后：四项全过', allDone(state), doneIds(state).join(','))
 
-/* 8. 手动标记能兜底，也能撤销 */
+/* 9. 拉取撞上冲突：分叉 → 合并远程分支 → 解决 → 推送 */
+await practice.buildScenario(dst, 'remote-conflict')
+state = await practice.checkScenario(dst)
+check('冲突场景：初始四项都未完成', doneIds(state).length === 0, doneIds(state).join(','))
+
+await git.fetchRemote(dst)
+await git.remoteInfo(dst)
+write('src/main.c', 'int main(void) {\n    return 1;\n}\n')
+await git.stage(dst, ['src/main.c'])
+await git.commit(dst, '本地：返回值改成 1', '')
+state = await practice.checkScenario(dst)
+check(
+  '冲突场景：分叉后前两关通过',
+  doneIds(state).join(',') === 'check,edit',
+  doneIds(state).join(','),
+)
+
+let pullError = ''
+try {
+  await git.pullRemote(dst)
+} catch (error) {
+  pullError = error.message
+}
+check(
+  '分叉时拉取被拒绝（不能快进）',
+  /fast-forward|diverged|Not possible/i.test(pullError),
+  pullError.split('\n')[0],
+)
+
+const analysis = await git.mergeAnalysis(dst, 'origin/main')
+check('合并远程分支会撞冲突', analysis.conflicts.includes('src/main.c'), JSON.stringify(analysis.conflicts))
+
+await git.mergeBranch(dst, 'origin/main', { allowConflicts: true })
+state = await practice.checkScenario(dst)
+check('冲突未解决时第三关不过', !doneIds(state).includes('merge'), doneIds(state).join(','))
+
+await git.resolveConflict(dst, 'src/main.c', 'ours')
+await git.completeMerge(dst, '合并队友的改动')
+state = await practice.checkScenario(dst)
+check(
+  '解决冲突并完成合并后前三关通过',
+  doneIds(state).join(',') === 'check,edit,merge',
+  doneIds(state).join(','),
+)
+
+await git.pushBranch(dst)
+state = await practice.checkScenario(dst)
+check('冲突场景：推送后四项全过', allDone(state), doneIds(state).join(','))
+
+/* 10. 手动标记能兜底，也能撤销 */
 await practice.buildScenario(dst, 'first-commit')
 state = await practice.checkScenario(dst)
 const editTask = state.tasks.find((t) => t.id === 'edit')
