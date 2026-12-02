@@ -251,7 +251,7 @@ export default function App() {
     )
   }, [])
 
-  const openDir = useCallback(async (target: string) => {
+  const openDir = useCallback(async (target: string, options: { silent?: boolean } = {}) => {
     setBusy(true)
     setError(null)
     try {
@@ -277,11 +277,14 @@ export default function App() {
         return next
       })
     } catch (err) {
-      setError(toMessage(err))
+      // 启动时自动恢复失败不该弹红框：那多半是上次的仓库被移动/删了
+      if (!options.silent) setError(toMessage(err))
       setSnapshot(null)
+      return false
     } finally {
       setBusy(false)
     }
+    return true
   }, [])
 
   const pick = useCallback(async () => {
@@ -344,9 +347,28 @@ export default function App() {
     }
   }, [dir])
 
+  // 启动：优先恢复上次的仓库；没有或打不开，就准备一个示例仓库
   useEffect(() => {
+    let alive = true
     const start = initialRepo ?? window.localStorage.getItem(LAST_REPO_KEY)
-    if (start) void openDir(start)
+    const boot = async () => {
+      if (start && (await openDir(start, { silent: true }))) return
+      if (!alive) return
+      if (start) window.localStorage.removeItem(LAST_REPO_KEY)
+      try {
+        const demo = await api.ensureDemo()
+        if (!alive) return
+        await openDir(demo, { silent: true })
+        // 造示例仓库的 git 命令不该出现在「命令历史」里
+        if (alive) setCommands([])
+      } catch {
+        // 示例仓库也建不出来就停在欢迎页，用户可以自己选仓库
+      }
+    }
+    void boot()
+    return () => {
+      alive = false
+    }
   }, [openDir])
 
   useEffect(() => {

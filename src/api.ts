@@ -73,6 +73,8 @@ interface GitBuddyBridge {
   openExternal(url: string): Promise<boolean>
   practiceDir(): Promise<{ dir: string; label: string }>
   practiceScenarios(): Promise<PracticeScenario[]>
+  /** 首次启动时生成示例仓库，返回路径 */
+  ensureDemo(): Promise<string>
   practiceBuild(id: string): Promise<{
     dir: string
     label: string
@@ -178,6 +180,7 @@ export const api = {
   openExternal: (url: string) => needBridge().openExternal(url),
   practiceDir: () => needBridge().practiceDir(),
   practiceScenarios: () => needBridge().practiceScenarios(),
+  ensureDemo: () => needBridge().ensureDemo(),
   practiceBuild: (id: string) => needBridge().practiceBuild(id),
   practiceCheck: (dir: string) => needBridge().practiceCheck(dir),
   practiceMark: (dir: string, taskId: string, done: boolean) =>

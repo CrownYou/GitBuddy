@@ -7,6 +7,7 @@ const git = require('./git')
 const secrets = require('./secrets')
 const practice = require('./practice')
 const sponsor = require('./sponsor')
+const demo = require('./demo')
 
 const argv = process.argv.slice(1)
 const argValue = (name) => {
@@ -59,6 +60,8 @@ function createWindow() {
   }
 
   if (shotPath) {
+    // --shot-delay=毫秒：截图前等多久（首次启动要建示例仓库，默认 4 秒不够）
+    const delay = Number(argValue('shot-delay')) || 4000
     mainWindow.webContents.once('did-finish-load', () => {
       setTimeout(async () => {
         try {
@@ -69,7 +72,7 @@ function createWindow() {
         } finally {
           app.quit()
         }
-      }, 4000)
+      }, delay)
     })
   }
 }
@@ -224,6 +227,17 @@ handle('practiceDir', () => {
 })
 
 handle('practiceScenarios', () => practice.listScenarios())
+
+/** 首次启动时准备一个示例仓库并返回路径 */
+handle('ensureDemo', async () => {
+  const documents = app.getPath('documents')
+  const base = practiceBase()
+  const dir = practice.demoDir(documents, base)
+  await demo.ensureDemo(dir)
+  // 造仓库的 git 命令不该出现在命令历史里
+  git.clearCommands()
+  return dir
+})
 
 handle('practiceBuild', async (id) => {
   const documents = app.getPath('documents')

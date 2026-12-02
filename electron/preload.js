@@ -57,6 +57,7 @@ contextBridge.exposeInMainWorld('gitbuddy', {
   openExternal: (url) => invoke('openExternal', url),
   practiceDir: () => invoke('practiceDir'),
   practiceScenarios: () => invoke('practiceScenarios'),
+  ensureDemo: () => invoke('ensureDemo'),
   practiceBuild: (id) => invoke('practiceBuild', id),
   practiceCheck: (dir) => invoke('practiceCheck', dir),
   practiceMark: (dir, taskId, done) => invoke('practiceMark', dir, taskId, done),

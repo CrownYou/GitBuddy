@@ -933,8 +933,12 @@ function defaultDir(documentsPath, appRoot) {
   return path.join(practiceRoot(documentsPath, appRoot), '练习仓库')
 }
 
-/** 界面上展示用的相对位置，别甩一长串绝对路径给用户 */
-function dirLabel(documentsPath, appRoot) {
+/** 首次启动时展示的示例仓库，和练习仓库放同一个根目录 */
+function demoDir(documentsPath, appRoot) {
+  return path.join(practiceRoot(documentsPath, appRoot), '示例仓库')
+}
+
+/** 界面上展示用的相对位置，别甩一长串绝对路径给用户 */function dirLabel(documentsPath, appRoot) {
   const dir = defaultDir(documentsPath, appRoot)
   const base = appRoot && appRoot.trim() ? appRoot : process.cwd()
   const rel = path.relative(base, dir)
@@ -957,6 +961,7 @@ module.exports = {
   checkScenario,
   scenarioOf,
   defaultDir,
+  demoDir,
   dirLabel,
   markTask,
 }
