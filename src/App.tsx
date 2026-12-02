@@ -1059,6 +1059,10 @@ export default function App() {
           <p className="modal-tip">
             从当前分支 <code>{currentBranch}</code> 出发新建一条分支，相当于 <code>git branch</code>。
           </p>
+          <p className="modal-tip">
+            分支的作用是<strong>隔离一件事的改动</strong>：主线始终保持能跑，你的活在自己的线上慢慢做；
+            做完合并回去，做砸了直接删掉，主线毫发无损。
+          </p>
           <input
             className="commit-input"
             autoFocus
