@@ -1199,6 +1199,7 @@ export default function App() {
                 upstream={snapshot.status.upstream}
                 ahead={snapshot.status.ahead}
                 behind={snapshot.status.behind}
+                hasRemote={Boolean(snapshot.repo.remoteUrl)}
                 busy={busy}
                 onCheck={() => void checkRemote()}
               />

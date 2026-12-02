@@ -79,6 +79,14 @@ async function resolveGit() {
 /** 把 git 的英文报错补一句中文解释——学生看不懂 "not fully merged" 这类措辞。 */
 const ERROR_HINTS = [
   {
+    test: /Could not resolve host|getaddrinfo|Temporary failure in name resolution/i,
+    hint: '域名解析失败：这台电脑找不到 github.com / gitee.com。\n先确认能上网；如果开了代理或 VPN，检查它的状态和端口设置。',
+  },
+  {
+    test: /RPC failed|Connection was reset|remote end hung up|unexpected disconnect|Recv failure|Failed to connect|Operation timed out/i,
+    hint: '和远程的连接中途断了——不是你的代码有问题。\n常见原因：VPN / 代理不稳、校园网或公司防火墙拦截、仓库太大一次传不完、GitHub 临时抽风。\n可以试试：① 关掉或换一个代理再推；② 等一会儿再点一次「推送」；③ 在命令行执行 git config --global http.postBuffer 524288000 把上传缓冲调大。',
+  },
+  {
     test: /is not fully merged/i,
     hint: '这个分支上还有没合并进其它分支的提交。要么先合并，要么勾选「强制删除」。',
   },
