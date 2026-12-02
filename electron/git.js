@@ -9,7 +9,7 @@
  *  - 不做写操作，第一版是只读的（阶段 1）。
  */
 
-const { execFile } = require('node:child_process')
+const { execFile, spawn } = require('node:child_process')
 const path = require('node:path')
 const fs = require('node:fs')
 const os = require('node:os')
@@ -366,6 +366,69 @@ async function runResult(args, cwd, options = {}) {
 
 async function run(args, cwd, options = {}) {
   const result = await runResult(args, cwd, options)
+  if (result.code !== 0) {
+    const e = new Error(withHint(result.stderr || result.stdout || 'git 执行失败'))
+    e.stderr = result.stderr
+    e.exitCode = result.code
+    throw e
+  }
+  return { stdout: result.stdout, stderr: result.stderr }
+}
+
+/**
+ * 带进度的 git（push / pull / fetch / clone）。
+ *
+ * git 把进度写到 stderr，而且用 \r 原地刷新（"Writing objects: 45%..." 会反复覆盖同一行），
+ * 所以既要按 \n 也要按 \r 切分，才能把每一次刷新都读出来。
+ */
+async function runWithProgress(args, cwd, options = {}) {
+  const gitInfo = await resolveGit()
+  if (!options.quiet) recordCommand(args)
+  const configs = (options.configs || []).flatMap(([key, value]) => ['-c', `${key}=${value}`])
+  const prefixed = ['-c', 'core.quotepath=false', '-c', 'log.showSignature=false', ...configs, ...args]
+  const onLine = typeof options.onLine === 'function' ? options.onLine : null
+
+  return new Promise((resolve, reject) => {
+    const child = spawn(gitInfo.command, prefixed, { cwd, windowsHide: true })
+    let stdout = ''
+    let stderr = ''
+    let tail = ''
+
+    const push = (line) => {
+      if (!onLine) return
+      const clean = line.trim()
+      if (!clean) return
+      try {
+        onLine(clean)
+      } catch {
+        // 进度回调出错不能影响 git 本身
+      }
+    }
+
+    const feed = (chunk) => {
+      const parts = (tail + chunk).split(/[\r\n]/)
+      tail = parts.pop() || ''
+      for (const line of parts) push(line)
+    }
+
+    child.stdout.on('data', (data) => {
+      stdout += decode(data)
+    })
+    child.stderr.on('data', (data) => {
+      const text = decode(data)
+      stderr += text
+      feed(text)
+    })
+    child.on('error', reject)
+    child.on('close', (code) => {
+      push(tail)
+      resolve({ code: code === null ? 1 : code, stdout, stderr })
+    })
+  })
+}
+
+async function runProgress(args, cwd, options = {}) {
+  const result = await runWithProgress(args, cwd, options)
   if (result.code !== 0) {
     const e = new Error(withHint(result.stderr || result.stdout || 'git 执行失败'))
     e.stderr = result.stderr
@@ -747,8 +810,9 @@ async function cloneRepo(url, target, options = {}) {
 
   const parent = path.dirname(target)
   fs.mkdirSync(parent, { recursive: true })
-  await run(['clone', '--progress', cleanUrl, target], parent, {
+  await runProgress(['clone', '--progress', cleanUrl, target], parent, {
     configs: authConfigs(options.auth),
+    onLine: options.onLine,
   })
   return openRepo(target)
 }
@@ -760,8 +824,9 @@ async function fetchRemote(dir, options = {}) {
     error.code = 'NO_REMOTE'
     throw error
   }
-  const result = await run(['fetch', '--prune', 'origin'], dir, {
+  const result = await runProgress(['fetch', '--progress', '--prune', 'origin'], dir, {
     configs: authConfigs(options.auth),
+    onLine: options.onLine,
   })
   return { ...info, output: `${result.stdout}${result.stderr}`.trim() }
 }
@@ -782,7 +847,10 @@ async function pullRemote(dir, options = {}) {
     error.code = 'NO_UPSTREAM'
     throw error
   }
-  const result = await run(['pull', '--ff-only'], dir, { configs: authConfigs(options.auth) })
+  const result = await runProgress(['pull', '--progress', '--ff-only'], dir, {
+    configs: authConfigs(options.auth),
+    onLine: options.onLine,
+  })
   return { ...info, output: `${result.stdout}${result.stderr}`.trim() }
 }
 
@@ -793,9 +861,12 @@ async function pushBranch(dir, options = {}) {
     error.code = 'NO_REMOTE'
     throw error
   }
-  const args = ['push']
+  const args = ['push', '--progress']
   if (!info.hasUpstream) args.push('-u', 'origin', info.branch)
-  const result = await run(args, dir, { configs: authConfigs(options.auth) })
+  const result = await runProgress(args, dir, {
+    configs: authConfigs(options.auth),
+    onLine: options.onLine,
+  })
   return {
     ...info,
     setUpstream: !info.hasUpstream,

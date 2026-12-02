@@ -160,6 +160,24 @@ try {
 }
 check('非法地址被拦下', badUrl.includes('不像一个 Git 仓库地址'), badUrl.split('\n')[0])
 
+/* 10. 推送时会回调进度行（界面的进度条靠它） */
+const progressLines = []
+fs.writeFileSync(path.join(source, 'src/progress-probe.txt'), 'probe\n', 'utf8')
+gitAt(source, ['add', '-A'])
+gitAt(source, ['commit', '-m', '进度测试提交', '--quiet'])
+await git.pushBranch(source, { onLine: (line) => progressLines.push(line) })
+check('推送会回调进度行', progressLines.length > 0, `${progressLines.length} 行`)
+check(
+  '进度行里带百分比',
+  progressLines.some((line) => /\d+%/.test(line)),
+  progressLines.find((line) => /\d+%/.test(line)) || '',
+)
+check(
+  '进度行里带速度',
+  progressLines.some((line) => /\/s/.test(line)),
+  progressLines.find((line) => /\/s/.test(line)) || '',
+)
+
 lines.push('')
 lines.push(failures === 0 ? 'ALL PASSED' : `${failures} FAILED`)
 fs.writeFileSync('.tmp/remote-report.txt', lines.join('\n'), 'utf8')

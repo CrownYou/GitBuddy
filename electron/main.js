@@ -165,21 +165,35 @@ handle('pathExists', (target) => Boolean(target) && fs.existsSync(target))
 
 handle('remoteInfo', (dir) => git.remoteInfo(dir))
 
-handle('cloneRepo', (url, target) => git.cloneRepo(url, target, { auth: buildAuth(git.hostFromUrl(url)) }))
+/** git 的进度行实时转给界面（推送/拉取/克隆/检查远程时显示） */
+function progressSink() {
+  return (line) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('git-progress', line)
+    }
+  }
+}
+
+handle('cloneRepo', (url, target) =>
+  git.cloneRepo(url, target, {
+    auth: buildAuth(git.hostFromUrl(url)),
+    onLine: progressSink(),
+  }),
+)
 
 handle('fetchRemote', async (dir) => {
   const info = await git.remoteInfo(dir)
-  return git.fetchRemote(dir, { auth: buildAuth(info.host) })
+  return git.fetchRemote(dir, { auth: buildAuth(info.host), onLine: progressSink() })
 })
 
 handle('pullRemote', async (dir) => {
   const info = await git.remoteInfo(dir)
-  return git.pullRemote(dir, { auth: buildAuth(info.host) })
+  return git.pullRemote(dir, { auth: buildAuth(info.host), onLine: progressSink() })
 })
 
 handle('pushRemote', async (dir) => {
   const info = await git.remoteInfo(dir)
-  return git.pushBranch(dir, { auth: buildAuth(info.host) })
+  return git.pushBranch(dir, { auth: buildAuth(info.host), onLine: progressSink() })
 })
 
 handle('credentialsList', () => secrets.list())

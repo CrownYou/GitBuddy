@@ -115,6 +115,8 @@ interface GitBuddyBridge {
   gitCommands(): Promise<CommandEntry[]>
   gitCommandsClear(): Promise<boolean>
   onGitCommand(callback: (entry: CommandEntry) => void): () => void
+  /** 推送/拉取/克隆时 git 的进度行 */
+  onGitProgress(callback: (line: string) => void): () => void
   resetTo(dir: string, target: string, mode: 'soft' | 'hard'): Promise<{ target: string; mode: string }>
   revParse(dir: string, ref: string): Promise<string>
 }
@@ -205,6 +207,7 @@ export const api = {
   gitCommands: () => needBridge().gitCommands(),
   gitCommandsClear: () => needBridge().gitCommandsClear(),
   onGitCommand: (callback: (entry: CommandEntry) => void) => needBridge().onGitCommand(callback),
+  onGitProgress: (callback: (line: string) => void) => needBridge().onGitProgress(callback),
   resetTo: (dir: string, target: string, mode: 'soft' | 'hard') =>
     needBridge().resetTo(dir, target, mode),
   revParse: (dir: string, ref: string) => needBridge().revParse(dir, ref),

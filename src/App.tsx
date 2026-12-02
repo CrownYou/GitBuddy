@@ -9,6 +9,7 @@ import { DetailPanel } from './components/DetailPanel'
 import { Dialog } from './components/Dialog'
 import { PracticeGuide } from './components/PracticeGuide'
 import { PracticeTasks } from './components/PracticeTasks'
+import { RemoteProgressBar, parseProgress, type RemoteProgress } from './components/RemoteProgress'
 import { Sidebar } from './components/Sidebar'
 import { SyncChip } from './components/SyncChip'
 import { WorkingPanel } from './components/WorkingPanel'
@@ -142,6 +143,9 @@ export default function App() {
   const [createRemote, setCreateRemote] = useState('')
   const [remoteInput, setRemoteInput] = useState('')
   const [repoMenuOpen, setRepoMenuOpen] = useState(false)
+  /** 正在做的远程操作（推送/拉取/克隆），有值就显示进度条 */
+  const [remoteOp, setRemoteOp] = useState<string | null>(null)
+  const [remoteProgress, setRemoteProgress] = useState<RemoteProgress | null>(null)
 
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([])
   const [practiceScenarios, setPracticeScenarios] = useState<PracticeScenario[]>([])
@@ -154,6 +158,14 @@ export default function App() {
 
   /** 当前打开的仓库路径，用来判断"换仓库了没有" */
   const currentDirRef = useRef<string | null>(null)
+
+  // 推送 / 拉取 / 克隆的实时进度
+  useEffect(() => {
+    const off = api.onGitProgress((line) => {
+      setRemoteProgress(parseProgress(line))
+    })
+    return off
+  }, [])
 
   // 版本号只在「关于」里用，打开软件时取一次
   useEffect(() => {
@@ -763,6 +775,8 @@ export default function App() {
     if (!dir) return
     setBusy(true)
     setError(null)
+    setRemoteProgress(null)
+    setRemoteOp('检查远程')
     try {
       await api.fetchRemote(dir)
       await reload(true)
@@ -775,6 +789,7 @@ export default function App() {
         void openAuth(host || 'github.com')
       }
     } finally {
+      setRemoteOp(null)
       setBusy(false)
     }
   }, [dir, reload, snapshot, openAuth])
@@ -784,6 +799,8 @@ export default function App() {
       if (!dir) return
       setBusy(true)
       setError(null)
+      setRemoteProgress(null)
+      setRemoteOp(action === 'pull' ? '拉取' : '推送')
       try {
         const result = action === 'pull' ? await api.pullRemote(dir) : await api.pushRemote(dir)
         await reload(true)
@@ -802,6 +819,7 @@ export default function App() {
           void openAuth(host || 'github.com')
         }
       } finally {
+        setRemoteOp(null)
         setBusy(false)
       }
     },
@@ -856,6 +874,8 @@ export default function App() {
     const target = `${parent.replace(/[\\/]+$/, '')}\\${name}`
     setBusy(true)
     setError(null)
+    setRemoteProgress(null)
+    setRemoteOp('克隆')
     try {
       await api.cloneRepo(url, target)
       setDialog(null)
@@ -870,6 +890,7 @@ export default function App() {
         void openAuth(hostOfUrl(url) || 'github.com')
       }
     } finally {
+      setRemoteOp(null)
       setBusy(false)
     }
   }, [cloneUrl, cloneParent, cloneName, openDir, openAuth])
@@ -1145,6 +1166,8 @@ export default function App() {
           </div>
         </div>
       </header>
+
+      {remoteOp && <RemoteProgressBar label={remoteOp} progress={remoteProgress} />}
 
       {error && (
         <button type="button" className="toast toast-error" onClick={() => setError(null)}>
