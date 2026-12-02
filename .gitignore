@@ -5,3 +5,5 @@ release/
 .practice/
 *.log
 .DS_Store
+
+dev-env.cmd

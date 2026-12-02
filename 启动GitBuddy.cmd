@@ -3,9 +3,8 @@ chcp 936 >nul
 cd /d "%~dp0"
 set "ELECTRON_RUN_AS_NODE="
 
-rem 如果 pnpm 不在 PATH 里，退回本机安装的位置
-where pnpm >nul 2>&1
-if errorlevel 1 set "PATH=D:\DevTools\nodejs;%PATH%"
+rem 本机的 Node / pnpm 如果不在 PATH 里，可以把自己的路径写进 dev-env.cmd（已 gitignore）
+if exist "dev-env.cmd" call "dev-env.cmd"
 
 where pnpm >nul 2>&1
 if errorlevel 1 goto nopnpm
@@ -27,8 +26,9 @@ exit /b 0
 
 :nopnpm
 echo.
-echo 找不到 pnpm。请确认这个目录存在：D:\DevTools\nodejs
-echo 如果里面没有 node.exe，说明 Node 被删了或挪走了。
+echo 找不到 pnpm。请先安装 Node.js（自带 npm），再执行：npm i -g pnpm
+echo 如果已经装了但不在 PATH 里，把它的路径写进本目录的 dev-env.cmd，例如：
+echo     set "PATH=D:\你的node目录;%%PATH%%"
 echo.
 pause
 exit /b 1

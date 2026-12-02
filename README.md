@@ -67,9 +67,9 @@ GitHub 从 2021 年起不再接受账号密码推送，Gitee 也一样，必须�
 
 | 需要 | 说明 |
 |---|---|
-| Node.js 20+ | 跑工具链用；本机已装 v24.23.0 到 `D:\DevTools\nodejs` |
-| pnpm | 包管理器；本机已装 12.25.1，包缓存指向 `D:\DevTools\pnpm-store` |
-| Git for Windows | 程序运行时要调用它；本机在 `C:\Program Files\Git` |
+| Node.js 20+ | 跑工具链用（仓库用 v24 验证过） |
+| pnpm | 包管理器（仓库用 pnpm 12 验证过） |
+| Git for Windows | 程序运行时要调用它；默认找 PATH 和 `C:\Program Files\Git\cmd\git.exe` |
 
 ```bash
 pnpm install     # 首次
@@ -87,9 +87,9 @@ pnpm start
 
 > `pnpm-workspace.yaml` 里的 `allowBuilds` 是 pnpm 10+ 的「允许哪些依赖运行安装脚本」白名单。
 > 没有它，Electron 的二进制文件不会被下载，程序启动会报错。
->
-> pnpm 的全局配置在 `%LOCALAPPDATA%\pnpm\config\config.yaml`（内容是 `storeDir: D:\DevTools\pnpm-store`）。
-> **不要删这个目录**——删了缓存指向会丢失，pnpm 会回落到 `D:\.pnpm-store`，看起来像「缓存搬家失败」。
+
+> 想固定本机的 Node / pnpm 位置，可以新建一个 `dev-env.cmd`（已在 `.gitignore` 里），
+> 里面写 `set "PATH=D:\你的路径;%PATH%"`；`启动GitBuddy.cmd` 会自动调用它。
 
 ## 生成一个练习仓库
 
