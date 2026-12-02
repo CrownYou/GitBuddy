@@ -131,6 +131,35 @@ try {
 }
 check('拒绝克隆到非空目录', notEmpty.includes('不是空的'), notEmpty)
 
+/* 9. 事后再关联远程（新建仓库时忘了配 origin 的补救） */
+const late = path.resolve('.tmp/test-remote-late')
+buildFixture(late, { pending: false })
+const lateBare = path.resolve('.tmp/test-remote-late.git')
+fs.rmSync(lateBare, { recursive: true, force: true })
+fs.mkdirSync(lateBare, { recursive: true })
+gitAt(lateBare, ['init', '--bare', '-b', 'main', '--quiet'])
+
+const beforeAttach = await git.remoteInfo(late)
+check('新仓库一开始没有远程', !beforeAttach.url, beforeAttach.url)
+
+const attached = await git.setRemote(late, lateBare)
+check('关联后 remote.origin.url 生效', attached.url === lateBare, attached.url)
+
+await git.pushBranch(late)
+const afterPush = await git.openRepo(late)
+check('关联后可以直接推送并建立上游', afterPush.status.upstream === 'origin/main', afterPush.status.upstream)
+
+const moved = await git.setRemote(late, 'https://gitee.com/someone/other.git')
+check('再次设置是改地址而不是报错', moved.url.includes('gitee.com'), moved.url)
+
+let badUrl = ''
+try {
+  await git.setRemote(late, '这不是地址')
+} catch (error) {
+  badUrl = error.message
+}
+check('非法地址被拦下', badUrl.includes('不像一个 Git 仓库地址'), badUrl.split('\n')[0])
+
 lines.push('')
 lines.push(failures === 0 ? 'ALL PASSED' : `${failures} FAILED`)
 fs.writeFileSync('.tmp/remote-report.txt', lines.join('\n'), 'utf8')

@@ -29,6 +29,10 @@ interface GitBuddyBridge {
     name: string,
     options: { readme?: boolean },
   ): Promise<{ dir: string; committed: boolean; needIdentity?: boolean; snapshot: RepoSnapshot }>
+  setRemote(
+    dir: string,
+    url: string,
+  ): Promise<{ info: RemoteInfo; snapshot: RepoSnapshot }>
   log(dir: string, limit?: number): Promise<Commit[]>
   status(dir: string): Promise<RepoStatus>
   branches(dir: string): Promise<BranchInfo[]>
@@ -143,6 +147,7 @@ export const api = {
   openRepo: (dir: string) => needBridge().openRepo(dir),
   createRepo: (parentDir: string, name: string, options: { readme?: boolean }) =>
     needBridge().createRepo(parentDir, name, options),
+  setRemote: (dir: string, url: string) => needBridge().setRemote(dir, url),
   log: (dir: string, limit?: number) => needBridge().log(dir, limit),
   status: (dir: string) => needBridge().status(dir),
   branches: (dir: string) => needBridge().branches(dir),

@@ -91,6 +91,7 @@ type BranchDialog =
   | { kind: 'undo-merge' }
   | { kind: 'open-repo' }
   | { kind: 'create-repo' }
+  | { kind: 'set-remote' }
   | { kind: 'about' }
   | null
 
@@ -138,6 +139,8 @@ export default function App() {
   const [createParent, setCreateParent] = useState('')
   const [createName, setCreateName] = useState('')
   const [createReadme, setCreateReadme] = useState(true)
+  const [createRemote, setCreateRemote] = useState('')
+  const [remoteInput, setRemoteInput] = useState('')
   const [repoMenuOpen, setRepoMenuOpen] = useState(false)
 
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([])
@@ -335,6 +338,7 @@ export default function App() {
     setCreateParent(dir ? parentOf(dir) : fallback)
     setCreateName('')
     setCreateReadme(true)
+    setCreateRemote('')
     setDialog({ kind: 'create-repo' })
   }, [dir, appInfo])
 
@@ -343,6 +347,23 @@ export default function App() {
     setCloneName('')
     setDialog({ kind: 'clone' })
   }, [])
+
+  /** 事后再给仓库配远程（或改地址） */
+  const saveRemote = useCallback(async () => {
+    if (!dir || !remoteInput.trim()) return
+    setBusy(true)
+    setError(null)
+    try {
+      await api.setRemote(dir, remoteInput.trim())
+      setDialog(null)
+      await reload(true)
+      setFlash(snapshot?.repo.remoteUrl ? '远程地址已更新' : '已关联远程仓库')
+    } catch (err) {
+      setError(toMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }, [dir, remoteInput, reload, snapshot])
 
   const submitCreateRepo = useCallback(async () => {
     if (!createParent || !createName.trim()) return
@@ -355,19 +376,41 @@ export default function App() {
       window.localStorage.setItem(CREATE_PARENT_KEY, createParent)
       setDialog(null)
       await openDir(result.dir)
+
+      let remoteNote = ''
+      if (createRemote.trim()) {
+        try {
+          await api.setRemote(result.dir, createRemote.trim())
+          remoteNote = '，并已关联远程仓库'
+          if (result.committed) {
+            try {
+              await api.pushRemote(result.dir)
+              await openDir(result.dir)
+              remoteNote = '，已关联远程并推送成功'
+            } catch (pushError) {
+              remoteNote = '，已关联远程（但推送失败：配好令牌后点「推送」再试）'
+              console.warn('push after create failed', pushError)
+            }
+          }
+        } catch (remoteError) {
+          setError(`仓库已建好，但关联远程失败：${toMessage(remoteError)}`)
+          return
+        }
+      }
+
       if (result.needIdentity) {
-        setFlash('仓库已建好。因为还没设置名字和邮箱，第一次提交留给你自己完成。')
+        setFlash(`仓库已建好${remoteNote}。因为还没设置名字和邮箱，第一次提交留给你自己完成。`)
       } else if (result.committed) {
-        setFlash('仓库已建好，并完成了第一次提交')
+        setFlash(`仓库已建好，并完成了第一次提交${remoteNote}`)
       } else {
-        setFlash('空仓库已建好，可以开始放文件了')
+        setFlash(`空仓库已建好${remoteNote}，可以开始放文件了`)
       }
     } catch (err) {
       setError(toMessage(err))
     } finally {
       setBusy(false)
     }
-  }, [createParent, createName, createReadme, openDir])
+  }, [createParent, createName, createReadme, createRemote, openDir])
 
   /** 点「打开仓库」：有历史就先列出来，没有才直接弹系统选择器 */
   const openRepo = useCallback(() => {
@@ -1139,6 +1182,10 @@ export default function App() {
               setDialog({ kind: 'merge', branch: name })
             }}
             onPull={() => void runRemote('pull')}
+    onSetRemote={() => {
+      setRemoteInput(snapshot?.repo.remoteUrl || '')
+      setDialog({ kind: 'set-remote' })
+    }}
             onPush={() => void runRemote('push')}
             busy={busy}
           />
@@ -1510,6 +1557,20 @@ export default function App() {
             顺便创建 <code>README.md</code> 并做一次初始提交
           </label>
 
+          <input
+            className="commit-input"
+            value={createRemote}
+            placeholder="远程仓库地址（可选，例如 https://github.com/你/项目.git）"
+            onChange={(event) => setCreateRemote(event.target.value)}
+          />
+          {createRemote.trim() && (
+            <p className="modal-tip create-remote-hint">
+              会执行 <code>git remote add origin …</code>
+              {createReadme ? '，并在提交后尝试推送一次' : '；因为没建提交，先不推送'}。
+              私有仓库需要先在「账号」里配好令牌。
+            </p>
+          )}
+
           <p className="modal-tip create-preview">
             {createParent && createName.trim() ? (
               <>
@@ -1518,6 +1579,48 @@ export default function App() {
             ) : (
               '选好位置、填个名字，就能创建了。'
             )}
+          </p>
+        </Dialog>
+      )}
+
+      {dialog?.kind === 'set-remote' && (
+        <Dialog
+          title={snapshot?.repo.remoteUrl ? '修改远程地址' : '关联远程仓库'}
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <button type="button" className="btn" onClick={() => setDialog(null)}>
+                取消
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={busy || !remoteInput.trim()}
+                onClick={() => void saveRemote()}
+              >
+                保存
+              </button>
+            </>
+          }
+        >
+          <p className="modal-tip">
+            {snapshot?.repo.remoteUrl
+              ? '改完之后，推送和拉取就会用新地址。'
+              : '填上远程仓库地址，本地这个仓库就能和 GitHub / Gitee 上的那份连起来。'}
+          </p>
+          <input
+            className="commit-input"
+            value={remoteInput}
+            placeholder="https://github.com/你/项目.git"
+            onChange={(event) => setRemoteInput(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') void saveRemote()
+            }}
+          />
+          <p className="modal-tip">
+            地址从网页上的「Clone」按钮复制。私有仓库需要先在顶部「账号」里配好令牌。
+            <br />
+            保存后不会自动推送——点左栏「远程仓库」的「推送」即可（第一次会自动建立上游分支）。
           </p>
         </Dialog>
       )}

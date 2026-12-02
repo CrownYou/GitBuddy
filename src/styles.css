@@ -407,6 +407,28 @@ button {
   font-size: 10.5px;
   color: var(--amber);
 }
+.zone-note-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.zone-edit-remote {
+  margin-top: 6px;
+  font-size: 10.5px;
+  align-self: flex-start;
+}
+.create-remote-hint {
+  line-height: 1.7;
+}
+.create-remote-hint code {
+  background: var(--panel-3);
+  border-radius: 3px;
+  padding: 1px 4px;
+  font-size: 10.5px;
+  color: #cfe0ff;
+}
 
 .form-row {
   display: flex;

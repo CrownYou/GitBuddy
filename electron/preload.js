@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('gitbuddy', {
   openRepo: (dir) => invoke('openRepo', dir),
   createRepo: (parentDir, name, options) =>
     invoke('createRepo', parentDir, name, options),
+  setRemote: (dir, url) => invoke('setRemote', dir, url),
   log: (dir, limit) => invoke('log', dir, limit),
   status: (dir) => invoke('status', dir),
   branches: (dir) => invoke('branches', dir),

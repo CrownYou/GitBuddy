@@ -377,6 +377,23 @@ async function tryRun(args, cwd, fallback) {
 
 /* ------------------------------------------------------------------ 仓库 */
 
+/** 给已有仓库关联远程（没有 origin 就 add，有就改地址） */
+async function setRemote(dir, url) {
+  const clean = String(url || '').trim()
+  if (!clean) throw new Error('远程地址不能为空。')
+  if (!/^(https?:\/\/|git@|ssh:\/\/|file:\/\/)/i.test(clean) && !/^[A-Za-z]:[\\/]/.test(clean)) {
+    throw new Error('这不像一个 Git 仓库地址。\n常见的写法：https://github.com/你/项目.git')
+  }
+
+  const current = (await tryRun(['config', '--get', 'remote.origin.url'], dir, '')).trim()
+  if (current) {
+    await run(['remote', 'set-url', 'origin', clean], dir)
+  } else {
+    await run(['remote', 'add', 'origin', clean], dir)
+  }
+  return remoteInfo(dir)
+}
+
 /** 新建仓库：git init + 可选 README 和首次提交 */
 async function initRepo(parentDir, name, options = {}) {
   const clean = String(name || '').trim()
@@ -1175,6 +1192,7 @@ module.exports = {
   abortMerge,
   hostFromUrl,
   remoteInfo,
+  setRemote,
   cloneRepo,
   fetchRemote,
   pullRemote,

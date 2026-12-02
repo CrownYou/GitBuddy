@@ -13,6 +13,7 @@ interface Props {
   onMergeBranch: (name: string) => void
   onPull: () => void
   onPush: () => void
+  onSetRemote: () => void
   busy: boolean
 }
 
@@ -28,6 +29,7 @@ export function Sidebar({
   onMergeBranch,
   onPull,
   onPush,
+  onSetRemote,
   busy,
 }: Props) {
   const untracked = status.files.filter((f) => f.x === '?' || f.y === '?').length
@@ -98,7 +100,25 @@ export function Sidebar({
               推送
             </button>
           </div>
-          {!repo.remoteUrl && <div className="zone-note">这个仓库还没有远程地址</div>}
+          {!repo.remoteUrl && (
+            <div className="zone-note zone-note-action">
+              <span>这个仓库还没有远程地址</span>
+              <button type="button" className="ref-btn" disabled={busy} onClick={onSetRemote}>
+                关联远程
+              </button>
+            </div>
+          )}
+          {repo.remoteUrl && (
+            <button
+              type="button"
+              className="ref-btn zone-edit-remote"
+              disabled={busy}
+              title={repo.remoteUrl}
+              onClick={onSetRemote}
+            >
+              改远程地址
+            </button>
+          )}
         </div>
       </section>
 

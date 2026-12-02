@@ -232,6 +232,11 @@ handle('createRepo', async (parentDir, name, options) => {
   return { ...result, snapshot: await git.openRepo(result.dir) }
 })
 
+handle('setRemote', async (dir, url) => {
+  const info = await git.setRemote(dir, url)
+  return { info, snapshot: await git.openRepo(dir) }
+})
+
 handle('practiceScenarios', () => practice.listScenarios())
 
 /** 首次启动时准备一个示例仓库并返回路径 */
