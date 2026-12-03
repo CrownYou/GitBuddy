@@ -152,6 +152,20 @@ export interface PracticeState {
 }
 
 /** 一条实际执行过的 git 命令 */
+/** 本地分支和远程分支的关系（用来识别"两条不相干的历史"） */
+export interface RemoteRelation {
+  url: string
+  host: string
+  branch: string
+  upstream: string
+  hasUpstream: boolean
+  /** 没有共同祖先 → 两个仓库各自从零开始 */
+  unrelated: boolean
+  reason: 'related' | 'unrelated' | 'no-remote' | 'not-fetched' | 'detached'
+  ahead: number
+  behind: number
+}
+
 export interface CommandEntry {
   id: string
   time: number

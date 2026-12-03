@@ -28,8 +28,8 @@ const doneIds = (state) => state.tasks.filter((t) => t.done).map((t) => t.id)
 /* 0. 场景清单 */
 const scenarios = practice.listScenarios()
 check(
-  '场景数量为 9',
-  scenarios.length === 9,
+  '场景数量为 10',
+  scenarios.length === 10,
   scenarios.map((s) => s.id).join(','),
 )
 check(
@@ -298,7 +298,47 @@ check(
   state.tasks.find((t) => t.id === 'edit').file,
 )
 
-/* 8. 不是练习仓库要报错 */
+/* 9. 两条不相干的历史 */
+await practice.buildScenario(dst, 'unrelated-basic')
+state = await practice.checkScenario(dst)
+check('无关历史场景：初始三关都未完成', doneIds(state).length === 0, doneIds(state).join(','))
+
+const relation = await git.remoteRelation(dst)
+check(
+  '能识别出「没有共同祖先」',
+  relation.unrelated === true && relation.reason === 'unrelated',
+  `${relation.reason} ahead=${relation.ahead} behind=${relation.behind}`,
+)
+
+// 直接推送会被拒绝
+let rejectError = ''
+try {
+  await git.pushBranch(dst)
+} catch (error) {
+  rejectError = error.message
+}
+check('无关历史时推送被拒绝', /non-fast-forward|\[rejected\]/i.test(rejectError), rejectError.split('\n')[0])
+
+// 选「合并两条历史」
+const joined = await git.mergeUnrelated(dst)
+check('合并无关历史会产生冲突', joined.conflicted === true, '')
+state = await practice.checkScenario(dst)
+check('第一关（接上历史）通过', doneIds(state).includes('join'), doneIds(state).join(','))
+
+// 解冲突并完成合并
+const stages = await git.conflictStages(dst, 'README.md')
+await git.resolveConflict(dst, 'README.md', 'ours')
+await git.completeMerge(dst, '合并团队仓库')
+state = await practice.checkScenario(dst)
+check('第二关（解冲突）通过', doneIds(state).includes('resolve'), doneIds(state).join(','))
+check('两边文件都进来了', Boolean(stages.base !== null || stages.ours !== null), '')
+
+// 再推一次应该成功
+await git.pushBranch(dst)
+state = await practice.checkScenario(dst)
+check('三关全过', allDone(state), doneIds(state).join(','))
+
+/* 10. 不是练习仓库要报错 */
 const lonely = path.resolve('.tmp/test-practice-lonely')
 fs.rmSync(lonely, { recursive: true, force: true })
 fs.mkdirSync(lonely, { recursive: true })
@@ -310,7 +350,7 @@ try {
 }
 check('非练习目录给出明确提示', error.includes('不是练习仓库'), error.split('\n')[0])
 
-/* 8. 重建会清空进度 */
+/* 11. 重建会清空进度 */
 await practice.buildScenario(dst, 'four-zones')
 state = await practice.checkScenario(dst)
 check('重建后进度归零', state.tasks.every((t) => !t.done), '')

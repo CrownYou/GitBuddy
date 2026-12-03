@@ -1128,6 +1128,68 @@ button {
   white-space: nowrap;
 }
 
+/* 两条不相干历史的对话框 */
+.unrelated-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 6px;
+}
+@media (max-width: 720px) {
+  .unrelated-options {
+    grid-template-columns: 1fr;
+  }
+}
+.unrelated-option {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 15px 15px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+}
+.unrelated-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+.unrelated-head strong {
+  font-size: 13.5px;
+  color: var(--text);
+}
+.unrelated-tag {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+.unrelated-tag.is-warn {
+  color: #ffc86b;
+  background: rgba(210, 153, 34, 0.14);
+  border: 1px solid rgba(210, 153, 34, 0.45);
+}
+.unrelated-tag.is-safe {
+  color: #7dd68a;
+  background: rgba(63, 185, 80, 0.12);
+  border: 1px solid rgba(63, 185, 80, 0.45);
+}
+.unrelated-option p {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.65;
+  color: var(--text-dim);
+}
+.unrelated-option .unrelated-risk {
+  color: var(--muted);
+  font-size: 11px;
+}
+.unrelated-option .btn {
+  margin-top: auto;
+  align-self: flex-start;
+}
+
 .practice-loading {
   flex: none;
   padding: 8px 14px;

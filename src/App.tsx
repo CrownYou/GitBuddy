@@ -93,6 +93,7 @@ type BranchDialog =
   | { kind: 'open-repo' }
   | { kind: 'create-repo' }
   | { kind: 'set-remote' }
+  | { kind: 'unrelated' }
   | { kind: 'about' }
   | null
 
@@ -173,16 +174,6 @@ export default function App() {
     if (simple.includes(kind)) setDialog({ kind } as BranchDialog)
   }, [])
 
-  // 截图专用：GITBUDDY_SHOT_ACTION=pushfail 时自动推一次，把「推送被拒」的提示拍下来
-  useEffect(() => {
-    if (shotAction !== 'pushfail') return
-    const timer = window.setTimeout(() => {
-      const dir = currentDirRef.current
-      if (!dir) return
-      api.pushRemote(dir).catch((err) => setError(toMessage(err)))
-    }, 2600)
-    return () => window.clearTimeout(timer)
-  }, [])
 
   // 推送 / 拉取 / 克隆的实时进度
   useEffect(() => {
@@ -686,6 +677,44 @@ export default function App() {
     }
   }, [dialog, dir])
 
+  /** 用本地历史覆盖远程（两条不相干的历史时的一种选择） */
+  const overwriteRemote = useCallback(async () => {
+    if (!dir) return
+    setBusy(true)
+    setError(null)
+    setRemoteOp('推送')
+    try {
+      await api.forcePush(dir)
+      setDialog(null)
+      await reload(true)
+      setFlash('已用本地历史覆盖远程')
+    } catch (err) {
+      setError(toMessage(err))
+    } finally {
+      setRemoteOp(null)
+      setBusy(false)
+    }
+  }, [dir, reload])
+
+  /** 合并两条不相干的历史 */
+  const joinHistories = useCallback(async () => {
+    if (!dir) return
+    setBusy(true)
+    setError(null)
+    setRemoteOp('合并')
+    try {
+      const result = await api.mergeUnrelated(dir)
+      setDialog(null)
+      await reload(true)
+      setFlash(result.conflicted ? '两条历史已经接上，接下来解决冲突' : '两条历史已合并，可以再推送一次')
+    } catch (err) {
+      setError(toMessage(err))
+    } finally {
+      setRemoteOp(null)
+      setBusy(false)
+    }
+  }, [dir, reload])
+
   const handleMerge = useCallback(
     async (allowConflicts: boolean) => {
       if (!dir || dialog?.kind !== 'merge') return
@@ -839,6 +868,18 @@ export default function App() {
         )
       } catch (err) {
         const message = toMessage(err)
+        // 推送被拒时先判断是不是"两条不相干的历史"，那种情况普通提示讲不清楚
+        if (action === 'push' && /non-fast-forward|\[rejected\]/i.test(message)) {
+          try {
+            const relation = await api.remoteRelation(dir)
+            if (relation.unrelated) {
+              setDialog({ kind: 'unrelated' })
+              return
+            }
+          } catch {
+            // 查不出来就按普通错误处理
+          }
+        }
         setError(message)
         if (/Authentication failed|could not read Username|terminal prompts disabled|403/i.test(message)) {
           const host = snapshot?.repo.remoteUrl ? hostOfUrl(snapshot.repo.remoteUrl) : 'github.com'
@@ -851,6 +892,16 @@ export default function App() {
     },
     [dir, reload, snapshot, openAuth],
   )
+
+  // 截图专用：GITBUDDY_SHOT_ACTION=pushfail 时自动推一次，把「推送被拒」的提示拍下来
+  // 走的是和点按钮完全一样的 runRemote，这样拍到的就是真实行为
+  useEffect(() => {
+    if (shotAction !== 'pushfail') return
+    const timer = window.setTimeout(() => {
+      if (currentDirRef.current) void runRemote('push')
+    }, 2600)
+    return () => window.clearTimeout(timer)
+  }, [runRemote])
 
   useEffect(() => {
     if (dialog?.kind !== 'auth') return
@@ -1442,6 +1493,60 @@ export default function App() {
             把 <code>{dialog.ref}</code> 检出到本地。如果本地还没有同名分支，会新建一个并跟踪它，
             相当于 <code>git checkout -b ... --track ...</code>。
           </p>
+        </Dialog>
+      )}
+
+      {dialog?.kind === 'unrelated' && (
+        <Dialog
+          title="两个仓库的历史对不上"
+          onClose={() => setDialog(null)}
+          footer={
+            <button type="button" className="btn" onClick={() => setDialog(null)}>
+              先不处理
+            </button>
+          }
+        >
+          <p className="modal-tip">
+            这个本地仓库和远程仓库<strong>各自从零开始</strong>，第一个提交就不是同一个，Git 认为它们是
+            两个不相干的仓库——所以普通推送永远是「快进不了」。
+          </p>
+          <p className="modal-tip">
+            常见原因：远程仓库建好后，又在另一个文件夹里重新 <code>git init</code> 并推送过一次。
+          </p>
+
+          <div className="unrelated-options">
+            <div className="unrelated-option">
+              <div className="unrelated-head">
+                <strong>用本地覆盖远程</strong>
+                <span className="unrelated-tag is-warn">会改写远程</span>
+              </div>
+              <p>
+                把远程变成和本地一模一样。适合「远程那份是早期的、内容本地都有」的情况。
+                执行 <code>git push --force-with-lease</code>。
+              </p>
+              <p className="unrelated-risk">
+                别人如果已经拉过远程，他们那边会报错，需要重新拉一次。团队协作前先说一声。
+              </p>
+              <button type="button" className="btn btn-danger" disabled={busy} onClick={() => void overwriteRemote()}>
+                用本地覆盖远程
+              </button>
+            </div>
+
+            <div className="unrelated-option">
+              <div className="unrelated-head">
+                <strong>合并两条历史</strong>
+                <span className="unrelated-tag is-safe">一个提交都不丢</span>
+              </div>
+              <p>
+                把远程那份接进来，两边提交都保留。执行{' '}
+                <code>git pull --allow-unrelated-histories</code>，可能会产生冲突，解完再推送。
+              </p>
+              <p className="unrelated-risk">历史图里会出现两条并行的线，之后才合到一起。</p>
+              <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void joinHistories()}>
+                合并两条历史
+              </button>
+            </div>
+          </div>
         </Dialog>
       )}
 
@@ -2116,7 +2221,7 @@ export default function App() {
                   点一下就知道这次提交动了哪几行。
                 </li>
                 <li>
-                  <b>练得会</b>　内置 9 个分章沙盒（四层模型 → 冲突 → 推送拉取），在你自己电脑上造一个假仓库慢慢练，
+                  <b>练得会</b>　内置 10 个分章沙盒（四层模型 → 冲突 → 推送拉取），在你自己电脑上造一个假仓库慢慢练，
                   做错也弄不坏真实项目。
                 </li>
                 <li>
@@ -2284,7 +2389,7 @@ function Welcome({
             </ol>
             <div className="welcome-chips">
               <span className="welcome-chip is-blue">git 命令实时翻译</span>
-              <span className="welcome-chip is-green">9 个练习沙盒</span>
+              <span className="welcome-chip is-green">10 个练习沙盒</span>
               <span className="welcome-chip is-amber">可连 github、gitee</span>
             </div>
           </div>

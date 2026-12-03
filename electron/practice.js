@@ -711,6 +711,87 @@ const SCENARIOS = [
       },
     ],
   },
+  {
+    id: 'unrelated-basic',
+    chapter: '第 9 章 · 进阶',
+    title: '两条历史对不上',
+    summary: '远程是别人先建的仓库，和你本地那份毫无关系。把它们接上，再推上去。',
+    background:
+      '有时候你会在 GitHub 上先建一个仓库（带 README），又在本地重新 init 了一份——两个仓库的第一个提交都不是同一个。' +
+      '这时 git 认为它们是两个无关的仓库，普通推送永远 non-fast-forward。这个场景让你亲手遇到它，并选一条路走通。',
+    goal: '看懂「无关历史」是怎么回事，并会用「合并两条历史」把两个仓库接成一条线。',
+    async build(dir) {
+      const run = (args) => git.run(args, dir)
+      const bare = remoteBarePath(dir)
+      fs.rmSync(bare, { recursive: true, force: true })
+      await run(['init', '--bare', '-b', 'main', bare, '--quiet'])
+
+      // 1. 先造"远程那份"：另起一个仓库，历史从零开始，第一个人叫组长
+      const shelf = path.join(path.dirname(bare), '.remote-build')
+      fs.rmSync(shelf, { recursive: true, force: true })
+      fs.mkdirSync(shelf, { recursive: true })
+      await git.run(['init', '-b', 'main', '--quiet'], shelf)
+      await git.run(['config', 'user.name', '组长'], shelf)
+      await git.run(['config', 'user.email', 'leader@example.com'], shelf)
+      await git.run(['config', 'core.autocrlf', 'false'], shelf)
+      writeFile(shelf, 'README.md', '# 团队仓库\n\n这个仓库是组长先在网页上建的。\n')
+      writeFile(shelf, 'CONTRIBUTING.md', '## 贡献说明\n\n提 PR 之前先跑一遍测试。\n')
+      await git.run(['add', '-A'], shelf)
+      await git.run(['commit', '-m', '初始化团队仓库', '--quiet'], shelf)
+      await git.run(['remote', 'add', 'origin', bare], shelf)
+      await git.run(['push', '-u', 'origin', 'main', '--quiet'], shelf)
+      fs.rmSync(shelf, { recursive: true, force: true })
+
+      // 2. 本地这份也是从零开始，而且改了同一行 README，等下合并会冲突
+      await run(['init', '-b', 'main', '--quiet'])
+      await run(['config', 'user.name', '练习生'])
+      await run(['config', 'user.email', 'practice@example.com'])
+      await run(['config', 'core.autocrlf', 'false'])
+      writeFile(dir, 'README.md', '# 我的项目\n\n这是我在本地从零开始写的。\n')
+      writeFile(dir, 'src/main.c', 'int main(void) {\n    return 0;\n}\n')
+      await run(['add', '-A'])
+      await run(['commit', '-m', '本地从零开始', '--quiet'])
+      await run(['remote', 'add', 'origin', bare])
+      // 不设上游：让学生自己撞一次墙
+      await run(['fetch', 'origin', '--quiet'])
+    },
+    tasks: [
+      {
+        id: 'join',
+        title: '让 Git 把两条历史接起来',
+        why:
+          '两个仓库的第一个提交不同，Git 就认为它们毫无关系，推送永远是 non-fast-forward。' +
+          '要接上，得显式告诉 Git「允许合并无关历史」（git pull --allow-unrelated-histories）。',
+        how: '点左栏「推送」，会弹出「两个仓库的历史对不上」，选「合并两条历史」。',
+        check: (ctx) => ctx.state.merging || ctx.mergesOnMain >= 1,
+      },
+      {
+        id: 'resolve',
+        title: '解决 README.md 的冲突',
+        why:
+          '两边都改了 README 的第一行，合并必然冲突。这正是真实项目里最常见的情形：' +
+          '你在本地写了标题，远程那份也有自己的标题，到底留哪个得人来决定。',
+        how: '右边冲突面板里选一个版本（或者自己改成一个都能接受的标题），点「标记已解决」，再把合并完成。',
+        files: ['README.md'],
+        check: (ctx) => !ctx.state.merging && ctx.mergesOnMain >= 1,
+        stuck: async (ctx) => {
+          if (ctx.state.merging) return '还在合并中：冲突面板里选一个版本，然后点「完成合并」。'
+          if (ctx.mergesOnMain < 1) return '还没有产生合并提交——先完成这次合并。'
+          return ''
+        },
+      },
+      {
+        id: 'push',
+        title: '推上去，两边终于是同一条线了',
+        why: '合并之后本地包含了双方的全部历史，这时推送就是普通的快进推送，不会再被拒绝。',
+        how: '点左栏「推送」。',
+        check: async (ctx) => {
+          const remote = await ctx.remoteMain()
+          return Boolean(remote) && remote === ctx.head
+        },
+      },
+    ],
+  },
 ]
 
 /* ------------------------------------------------------------------ 接口 */

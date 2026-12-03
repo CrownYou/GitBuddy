@@ -196,6 +196,21 @@ handle('pushRemote', async (dir) => {
   return git.pushBranch(dir, { auth: buildAuth(info.host), onLine: progressSink() })
 })
 
+/** 本地和远程是不是两条互不相干的历史 */
+handle('remoteRelation', (dir) => git.remoteRelation(dir))
+
+/** 用本地历史覆盖远程（--force-with-lease） */
+handle('forcePush', async (dir) => {
+  const info = await git.remoteInfo(dir)
+  return git.forcePushBranch(dir, { auth: buildAuth(info.host), onLine: progressSink() })
+})
+
+/** 合并两条不相干的历史 */
+handle('mergeUnrelated', async (dir) => {
+  const info = await git.remoteInfo(dir)
+  return git.mergeUnrelated(dir, { auth: buildAuth(info.host), onLine: progressSink() })
+})
+
 handle('credentialsList', () => secrets.list())
 handle('credentialsSave', (host, username, token) => secrets.save(host, username, token))
 handle('credentialsRemove', (host) => secrets.remove(host))

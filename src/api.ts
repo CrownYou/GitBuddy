@@ -1,6 +1,7 @@
 import type {
   BranchInfo,
   CommandEntry,
+  RemoteRelation,
   Commit,
   CommitDetail,
   ConflictStages,
@@ -81,6 +82,9 @@ interface GitBuddyBridge {
   fetchRemote(dir: string): Promise<RemoteInfo>
   pullRemote(dir: string): Promise<RemoteInfo>
   pushRemote(dir: string): Promise<RemoteInfo>
+  remoteRelation(dir: string): Promise<RemoteRelation>
+  forcePush(dir: string): Promise<RemoteInfo>
+  mergeUnrelated(dir: string): Promise<RemoteInfo & { conflicted: boolean }>
   credentialsList(): Promise<CredentialEntry[]>
   credentialsSave(host: string, username: string, token: string): Promise<{ host: string }>
   credentialsRemove(host: string): Promise<{ host: string }>
@@ -196,6 +200,9 @@ export const api = {
   fetchRemote: (dir: string) => needBridge().fetchRemote(dir),
   pullRemote: (dir: string) => needBridge().pullRemote(dir),
   pushRemote: (dir: string) => needBridge().pushRemote(dir),
+  remoteRelation: (dir: string) => needBridge().remoteRelation(dir),
+  forcePush: (dir: string) => needBridge().forcePush(dir),
+  mergeUnrelated: (dir: string) => needBridge().mergeUnrelated(dir),
   credentialsList: () => needBridge().credentialsList(),
   credentialsSave: (host: string, username: string, token: string) =>
     needBridge().credentialsSave(host, username, token),

@@ -1241,6 +1241,87 @@ async function worktreeDiff(dir, file, mode) {
   return stdout
 }
 
+/** 本地分支和它的远程分支，是不是"两条互不相干的历史"（没有共同祖先） */
+async function remoteRelation(dir) {
+  const info = await remoteInfo(dir)
+  if (!info.url) return { ...info, unrelated: false, reason: 'no-remote', ahead: 0, behind: 0 }
+  const branch = info.branch
+  if (!branch) return { ...info, unrelated: false, reason: 'detached', ahead: 0, behind: 0 }
+  const ref = `refs/remotes/origin/${branch}`
+  const exists = (await tryRun(['rev-parse', '--verify', '--quiet', ref], dir, '')).trim()
+  if (!exists) return { ...info, unrelated: false, reason: 'not-fetched', ahead: 0, behind: 0 }
+
+  // merge-base 为空 = 两边没有共同祖先，Git 认为它们是两个独立仓库
+  const base = (await tryRun(['merge-base', 'HEAD', ref], dir, '')).trim()
+  let ahead = 0
+  let behind = 0
+  const counts = (await tryRun(['rev-list', '--left-right', '--count', `HEAD...${ref}`], dir, '')).trim()
+  if (counts) {
+    const [left, right] = counts.split(/\s+/).map((value) => Number(value) || 0)
+    ahead = left
+    behind = right
+  }
+  return {
+    ...info,
+    unrelated: !base,
+    reason: base ? 'related' : 'unrelated',
+    ahead,
+    behind,
+  }
+}
+
+/** 用本地历史覆盖远程（会改写远程历史，只在确认没有协作者时用） */
+async function forcePushBranch(dir, options = {}) {
+  const info = await remoteInfo(dir)
+  if (!info.url) {
+    const error = new Error('这个仓库还没有配置远程仓库（origin）。')
+    error.code = 'NO_REMOTE'
+    throw error
+  }
+  if (!info.branch) {
+    const error = new Error('现在不在任何分支上（游离 HEAD），没法推送。')
+    error.code = 'DETACHED'
+    throw error
+  }
+  // --force-with-lease：远程在这期间又变了就拒绝，而不是无脑覆盖
+  const result = await runProgress(
+    ['push', '--progress', '--force-with-lease', '-u', 'origin', info.branch],
+    dir,
+    { configs: authConfigs(options.auth), onLine: options.onLine },
+  )
+  return { ...info, output: `${result.stdout}${result.stderr}`.trim() }
+}
+
+/** 合并两条不相干的历史（允许无关历史，冲突的话留在合并状态等用户处理） */
+async function mergeUnrelated(dir, options = {}) {
+  const info = await remoteInfo(dir)
+  if (!info.url) {
+    const error = new Error('这个仓库还没有配置远程仓库（origin）。')
+    error.code = 'NO_REMOTE'
+    throw error
+  }
+  if (!info.branch) {
+    const error = new Error('现在不在任何分支上（游离 HEAD），没法合并。')
+    error.code = 'DETACHED'
+    throw error
+  }
+  try {
+    const result = await runProgress(
+      ['pull', '--progress', '--allow-unrelated-histories', '--no-rebase', 'origin', info.branch],
+      dir,
+      { configs: authConfigs(options.auth), onLine: options.onLine },
+    )
+    return { ...info, conflicted: false, output: `${result.stdout}${result.stderr}`.trim() }
+  } catch (error) {
+    // 冲突不算失败：历史已经接上了，剩下的是解冲突
+    const merged = (await tryRun(['rev-parse', '--verify', '--quiet', 'MERGE_HEAD'], dir, '')).trim()
+    if (merged) {
+      return { ...info, conflicted: true, output: String(error.message || '') }
+    }
+    throw error
+  }
+}
+
 module.exports = {
   resolveGit,
   isRepo,
@@ -1276,6 +1357,9 @@ module.exports = {
   fetchRemote,
   pullRemote,
   pushBranch,
+  forcePushBranch,
+  mergeUnrelated,
+  remoteRelation,
   revParse,
   isAncestor,
   resetTo,
