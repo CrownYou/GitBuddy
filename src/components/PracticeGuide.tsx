@@ -10,6 +10,9 @@ interface Props {
   onChoose: () => void
   onReveal: (file: string) => void
   onMark: (taskId: string, done: boolean) => void
+  /** 展开/收起由外层控制（题目区高度是外层算的） */
+  open?: boolean
+  onToggle?: () => void
 }
 
 /**
@@ -18,8 +21,8 @@ interface Props {
  * 练习时对话框是关着的，所以"为什么 / 怎么做"必须活在这个常驻条里，
  * 否则学生一边做事一边记不住指令。
  */
-export function PracticeGuide({ state, hasUpstream, onRefresh, onChoose, onReveal, onMark }: Props) {
-  const [open, setOpen] = useState(true)
+export function PracticeGuide({ state, hasUpstream, onRefresh, onChoose, onReveal, onMark, open = true, onToggle }: Props) {
+
   const done = state.tasks.filter((task) => task.done).length
   // 第 1–7 章只练本地操作，但仓库仍然连着远程，免得学生对"推送"毫无概念
   const showRemoteNote = hasUpstream && !state.scenarioId.startsWith('remote')
@@ -38,7 +41,7 @@ export function PracticeGuide({ state, hasUpstream, onRefresh, onChoose, onRevea
         <button type="button" className="ref-btn" onClick={onChoose}>
           换场景
         </button>
-        <button type="button" className="ref-btn" onClick={() => setOpen((value) => !value)}>
+        <button type="button" className="ref-btn" onClick={() => onToggle?.()}>
           {open ? '收起' : '展开'}
         </button>
       </header>

@@ -159,6 +159,29 @@ export default function App() {
     return Number.isFinite(saved) && saved > 0 ? saved : null
   })
   const dragRef = useRef<{ startY: number; startH: number } | null>(null)
+  const [guideOpen, setGuideOpen] = useState(true)
+  /** 拖动设定的上限；题目内容没这么高时，面板会自动缩到内容高度 */
+  const guideMax = practiceState
+    ? guideOpen
+      ? (guideHeight ?? Math.round(window.innerHeight * 0.6))
+      : 42
+    : 0
+  const dockRef = useRef<HTMLDivElement | null>(null)
+  const [guideDock, setGuideDock] = useState(0)
+
+  // 面板高度随内容走，量出实际高度给上面的提交图留位置
+  useEffect(() => {
+    const node = dockRef.current
+    if (!node) {
+      setGuideDock(0)
+      return
+    }
+    const sync = () => setGuideDock(node.offsetHeight)
+    sync()
+    const observer = new ResizeObserver(sync)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [practiceState, guideOpen, guideMax])
   const [practicePath, setPracticePath] = useState('')
   const [practiceLabel, setPracticeLabel] = useState('')
   const [practiceLoading, setPracticeLoading] = useState(false)
@@ -1326,7 +1349,7 @@ export default function App() {
             onPush={() => void runRemote('push')}
             busy={busy}
           />
-          <section className="center">
+          <section className="center" style={guideDock ? { paddingBottom: `${guideDock}px` } : undefined}>
             <div className="center-head">
               <span className="center-title">提交图</span>
               <span className="center-hint">
@@ -1348,10 +1371,10 @@ export default function App() {
                   className="splitter"
                   title="拖动调整题目区高度（双击恢复默认）"
                   onPointerDown={(event) => {
-                    const dock = (event.currentTarget.parentElement?.querySelector('.guide-dock') as HTMLElement) || null
+                    const guide = (event.currentTarget.parentElement?.querySelector('.practice-guide') as HTMLElement) || null
                     dragRef.current = {
                       startY: event.clientY,
-                      startH: dock?.offsetHeight ?? 320,
+                      startH: guide?.offsetHeight ?? 320,
                     }
                     event.currentTarget.setPointerCapture(event.pointerId)
                   }}
@@ -1366,18 +1389,15 @@ export default function App() {
                     if (!dragRef.current) return
                     dragRef.current = null
                     event.currentTarget.releasePointerCapture(event.pointerId)
-                    const dock = (event.currentTarget.parentElement?.querySelector('.guide-dock') as HTMLElement) || null
-                    if (dock) window.localStorage.setItem(GUIDE_HEIGHT_KEY, String(Math.round(dock.offsetHeight)))
+                    const guide = (event.currentTarget.parentElement?.querySelector('.practice-guide') as HTMLElement) || null
+                    if (guide) window.localStorage.setItem(GUIDE_HEIGHT_KEY, String(Math.round(guide.offsetHeight)))
                   }}
                   onDoubleClick={() => {
                     setGuideHeight(null)
                     window.localStorage.removeItem(GUIDE_HEIGHT_KEY)
                   }}
                 />
-                <div
-                  className="guide-dock"
-                  style={guideHeight ? { height: `${guideHeight}px` } : undefined}
-                >
+                <div className="guide-dock" ref={dockRef} style={{ maxHeight: `${guideMax}px` }}>
                   <PracticeGuide
                     state={practiceState}
                     hasUpstream={Boolean(snapshot.status.upstream)}
@@ -1385,6 +1405,8 @@ export default function App() {
                     onChoose={() => setDialog({ kind: 'practice' })}
                     onReveal={(file) => void revealTask(file)}
                     onMark={(taskId, done) => void markTask(taskId, done)}
+                    open={guideOpen}
+                    onToggle={() => setGuideOpen((value) => !value)}
                   />
                 </div>
               </>

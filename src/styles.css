@@ -883,17 +883,23 @@ button {
 .splitter:active::after {
   background: var(--accent);
 }
+/* 题目区钉在底部：父级用 padding-bottom 留出同样高度，上面的提交图自然让位 */
 .guide-dock {
-  flex: none;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
   display: flex;
   flex-direction: column;
   min-height: 0;
+  z-index: 3;
 }
 .guide-dock > .practice-guide,
 .guide-dock > .practice-guide.is-open {
-  flex: 1;
-  max-height: none;
-  height: 100%;
+  flex: 0 1 auto;
+  max-height: 100%;
+  height: auto;
+  min-height: 0;
 }
 /* 拖动放大后，内容区要跟着撑满，而不是留一片空白 */
 .guide-dock .guide-body {
@@ -1461,6 +1467,7 @@ button {
   display: flex;
   flex-direction: column;
   background: var(--bg);
+  position: relative;
 }
 
 .center-head {
