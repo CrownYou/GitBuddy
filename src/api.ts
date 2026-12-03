@@ -24,6 +24,8 @@ interface GitBuddyBridge {
   shotDialog: string
   /** 截图用：停在欢迎页 */
   shotWelcome: boolean
+  /** 截图用：打开后自动做的动作 */
+  shotAction: string
   setZoom(factor: number): void
   env(): Promise<EnvInfo>
   pickRepo(): Promise<string | null>
@@ -145,6 +147,7 @@ export const hasBridge = Boolean(bridge)
 export const initialRepo = bridge?.initialRepo ?? null
 export const shotDialog = bridge?.shotDialog ?? ''
 export const shotWelcome = bridge?.shotWelcome ?? false
+export const shotAction = bridge?.shotAction ?? ''
 
 export const api = {
   setZoom: (factor: number) => {

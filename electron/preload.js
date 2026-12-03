@@ -21,6 +21,8 @@ contextBridge.exposeInMainWorld('gitbuddy', {
   shotDialog: process.env.GITBUDDY_SHOT_DIALOG || '',
   /** 截图用：停在欢迎页，不自动打开示例仓库 */
   shotWelcome: process.env.GITBUDDY_SHOT_WELCOME === '1',
+  /** 截图用：打开后自动做一件事，比如 pushfail（拍「推送被拒」的提示） */
+  shotAction: process.env.GITBUDDY_SHOT_ACTION || '',
   setZoom: (factor) => webFrame.setZoomFactor(factor),
   env: () => invoke('env'),
   pickRepo: () => invoke('pickRepo'),

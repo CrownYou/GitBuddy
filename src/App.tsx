@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import brandIcon from '../assets/icon.svg'
-import { api, initialRepo, shotDialog, shotWelcome } from './api'
+import { api, initialRepo, shotAction, shotDialog, shotWelcome } from './api'
 import { layoutGraph } from './graph'
 import { CommitGraph } from './components/CommitGraph'
 import { CommandLog } from './components/CommandLog'
@@ -171,6 +171,17 @@ export default function App() {
     }
     const simple = ['create', 'practice', 'create-repo', 'clone', 'open-repo', 'about', 'set-remote']
     if (simple.includes(kind)) setDialog({ kind } as BranchDialog)
+  }, [])
+
+  // 截图专用：GITBUDDY_SHOT_ACTION=pushfail 时自动推一次，把「推送被拒」的提示拍下来
+  useEffect(() => {
+    if (shotAction !== 'pushfail') return
+    const timer = window.setTimeout(() => {
+      const dir = currentDirRef.current
+      if (!dir) return
+      api.pushRemote(dir).catch((err) => setError(toMessage(err)))
+    }, 2600)
+    return () => window.clearTimeout(timer)
   }, [])
 
   // 推送 / 拉取 / 克隆的实时进度
