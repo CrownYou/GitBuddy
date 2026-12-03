@@ -6,21 +6,25 @@
 
 ## 仓库结构
 
+源码就在这个仓库里（2026-12 起从项目根搬进来，不再有单独的「开发版」目录）：
+
 ```
+D:\Github_clones\gitbuddy\   ← 你正在看的这个仓库：源码、脚本、文档（含 .git）
 D:\MyProjects\GitLarken\
-    开发版\       ← 本目录：源码、脚本、文档（含 .git）
-    GitBuddy\      ← 免安装绿色版：双击 GitBuddy.exe 直接运行，283 MB
-    工具\         ← 作者自用脚本（换二维码、换图标），见 工具\README.md
+    GitBuddy\                ← 免安装绿色版：双击 GitBuddy.exe 直接运行，286 MB
+    GitBuddy.zip             ← 上面的压缩包（约 127 MB），用来分发给别人
+    工具\                    ← 作者自用脚本（打包、同步、换二维码/图标），见 工具\README.md
 ```
 
 > 二维码和图标是加密/程序生成的，换它们要用 `工具\` 里的脚本，改完重新打包 Release 版。
 
-Release 版是把「开发版」构建后的产物（`dist/` + `electron/` + `assets/` + `docs/`）放进 Electron 运行时里。
-改了代码之后重新生成 Release 版：
+Release 版是把本仓库构建后的产物（`dist/` + `electron/` + `assets/` + `docs/`）放进 Electron 运行时里。
+改了代码之后重新生成：
 
 ```bash
-pnpm build                                   # 生成 dist/
-robocopy ..\GitBuddy\resources\app\dist .\dist # 或者按 README 末尾的打包步骤重来
+pnpm package:student                                            # 产物默认落在仓库上一级
+:: 或者用项目根的工具，一条命令搞定「打包 + 压缩」
+..\工具\发布\打包Release.cmd
 ```
 
 ## 教学材料

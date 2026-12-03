@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const devRoot = path.resolve(here, '..')
 const parent = path.dirname(devRoot)
-const outDir = path.join(parent, 'GitBuddy')
+// 默认放在仓库上一级；打包脚本会通过环境变量指定到项目根\GitBuddy
+const outDir = process.env.GITBUDDY_RELEASE_DIR || path.join(parent, 'GitBuddy')
 const runtimeSrc = path.join(devRoot, 'node_modules', 'electron', 'dist')
 
 function copyDir(from, to) {
