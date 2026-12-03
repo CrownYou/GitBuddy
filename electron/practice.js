@@ -735,9 +735,11 @@ const SCENARIOS = [
       await git.run(['config', 'user.email', 'leader@example.com'], shelf)
       await git.run(['config', 'core.autocrlf', 'false'], shelf)
       writeFile(shelf, 'README.md', '# 团队仓库\n\n这个仓库是组长先在网页上建的。\n')
-      writeFile(shelf, 'CONTRIBUTING.md', '## 贡献说明\n\n提 PR 之前先跑一遍测试。\n')
       await git.run(['add', '-A'], shelf)
       await git.run(['commit', '-m', '初始化团队仓库', '--quiet'], shelf)
+      writeFile(shelf, 'CONTRIBUTING.md', '## 贡献说明\n\n提 PR 之前先跑一遍测试。\n')
+      await git.run(['add', '-A'], shelf)
+      await git.run(['commit', '-m', '补一份贡献说明', '--quiet'], shelf)
       await git.run(['remote', 'add', 'origin', bare], shelf)
       await git.run(['push', '-u', 'origin', 'main', '--quiet'], shelf)
       fs.rmSync(shelf, { recursive: true, force: true })
@@ -751,6 +753,9 @@ const SCENARIOS = [
       writeFile(dir, 'src/main.c', 'int main(void) {\n    return 0;\n}\n')
       await run(['add', '-A'])
       await run(['commit', '-m', '本地从零开始', '--quiet'])
+      writeFile(dir, 'src/helper.c', 'int helper(void) {\n    return 1;\n}\n')
+      await run(['add', '-A'])
+      await run(['commit', '-m', '加一个辅助函数', '--quiet'])
       await run(['remote', 'add', 'origin', bare])
       // 不设上游：让学生自己撞一次墙
       await run(['fetch', 'origin', '--quiet'])
@@ -762,7 +767,7 @@ const SCENARIOS = [
         why:
           '两个仓库的第一个提交不同，Git 就认为它们毫无关系，推送永远是 non-fast-forward。' +
           '要接上，得显式告诉 Git「允许合并无关历史」（git pull --allow-unrelated-histories）。',
-        how: '点左栏「推送」，会弹出「两个仓库的历史对不上」，选「合并两条历史」。',
+        how: '点左栏「推送」，会弹出「两个仓库的历史对不上」，选「合并两条历史」。注意图上会出现两条互不相连的线——这是对的。',
         check: (ctx) => ctx.state.merging || ctx.mergesOnMain >= 1,
       },
       {

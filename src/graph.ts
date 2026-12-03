@@ -44,8 +44,82 @@ export interface GraphLayout {
  *  2. 它的第一个父提交继承这条车道（分支继续往下走）；
  *  3. 其余父提交（合并进来的那条分支）去占用一条空车道；
  *  4. 车道空了就压缩，避免出现又细又长的空白列。
+ *
+ * 另外：如果出现了**几条互不相干的历史**（没有共同祖先，比如本地和远程各自
+ * 从零开始），它们会被放到并排的不同车道里——否则两条线会叠成一条直线，
+ * 看起来就像"一切正常"。
  */
 export function layoutGraph(commits: Commit[]): GraphLayout {
+  const index = new Map<string, number>()
+  commits.forEach((commit, i) => index.set(commit.hash, i))
+
+  // 先把提交按"连通分量"分组：互相有父子关系的算一组
+  const group = new Map<string, string>()
+  const find = (hash: string): string => {
+    let root = hash
+    while (group.get(root) !== undefined && group.get(root) !== root) root = group.get(root)!
+    return root
+  }
+  const union = (a: string, b: string) => {
+    const ra = find(a)
+    const rb = find(b)
+    if (ra !== rb) group.set(ra, rb)
+  }
+  for (const commit of commits) {
+    if (!group.has(commit.hash)) group.set(commit.hash, commit.hash)
+    for (const parent of commit.parents) {
+      if (!index.has(parent)) continue
+      if (!group.has(parent)) group.set(parent, parent)
+      union(commit.hash, parent)
+    }
+  }
+
+  // 按"第一次出现的行号"给分量排序，保证主历史在最左边
+  const componentOrder: string[] = []
+  const rowsOf = new Map<string, number[]>()
+  commits.forEach((commit, i) => {
+    const root = find(commit.hash)
+    if (!rowsOf.has(root)) {
+      rowsOf.set(root, [])
+      componentOrder.push(root)
+    }
+    rowsOf.get(root)!.push(i)
+  })
+
+  const rowLane: number[] = new Array(commits.length).fill(0)
+  let offset = 0
+
+  for (const root of componentOrder) {
+    const rowsInOrder = rowsOf.get(root)!
+    const laneOf = layoutOneLine(rowsInOrder.map((i) => commits[i]))
+    rowsInOrder.forEach((globalRow, localRow) => {
+      rowLane[globalRow] = offset + laneOf[localRow]
+    })
+    offset += laneOf.reduce((max, lane) => Math.max(max, lane + 1), 1)
+  }
+
+  const rows: GraphRow[] = commits.map((commit, i) => ({
+    commit,
+    lane: rowLane[i],
+    color: PALETTE[rowLane[i] % PALETTE.length],
+    edges: [],
+  }))
+
+  for (let i = 0; i < rows.length; i++) {
+    for (const parent of rows[i].commit.parents) {
+      const toRow = index.get(parent)
+      if (toRow === undefined) continue
+      const toLane = rows[toRow].lane
+      rows[i].edges.push({ toRow, toLane, color: PALETTE[toLane % PALETTE.length] })
+    }
+  }
+
+  const laneCount = rows.reduce((max, row) => Math.max(max, row.lane + 1), 1)
+  return { rows, laneCount }
+}
+
+/** 给一条连续的历史分配车道（从 0 开始） */
+function layoutOneLine(commits: Commit[]): number[] {
   const index = new Map<string, number>()
   commits.forEach((commit, i) => index.set(commit.hash, i))
 
@@ -98,24 +172,7 @@ export function layoutGraph(commits: Commit[]): GraphLayout {
     compact()
   }
 
-  const rows: GraphRow[] = commits.map((commit, i) => ({
-    commit,
-    lane: rowLane[i],
-    color: PALETTE[rowLane[i] % PALETTE.length],
-    edges: [],
-  }))
-
-  for (let i = 0; i < rows.length; i++) {
-    for (const parent of rows[i].commit.parents) {
-      const toRow = index.get(parent)
-      if (toRow === undefined) continue
-      const toLane = rows[toRow].lane
-      rows[i].edges.push({ toRow, toLane, color: PALETTE[toLane % PALETTE.length] })
-    }
-  }
-
-  const laneCount = rows.reduce((max, row) => Math.max(max, row.lane + 1), 1)
-  return { rows, laneCount }
+  return rowLane
 }
 
 export function laneX(lane: number): number {
