@@ -8,6 +8,16 @@ interface Props {
   onMark?: (taskId: string, done: boolean) => void
 }
 
+/** 把 **加粗** 渲染成真正的加粗，顺便保留换行 */
+function rich(text: string) {
+  return text.split(/(\*\*[^*]+\*\*)/g).map((part, i) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return <strong key={i}>{part.slice(2, -2)}</strong>
+    }
+    return <span key={i}>{part}</span>
+  })
+}
+
 export function PracticeTasks({ tasks, onReveal, onMark }: Props) {
   return (
     <ol className="level-list">
@@ -21,17 +31,17 @@ export function PracticeTasks({ tasks, onReveal, onMark }: Props) {
             </div>
             <div className="task-line">
               <span className="task-label why">为什么</span>
-              <span className="task-body">{task.why}</span>
+              <span className="task-body">{rich(task.why)}</span>
             </div>
             <div className="task-line">
               <span className="task-label how">怎么做</span>
-              <span className="task-body">{task.how}</span>
+              <span className="task-body">{rich(task.how)}</span>
             </div>
 
             {!task.done && task.stuck && (
               <div className="task-stuck">
                 <span className="task-label stuck">还没通过</span>
-                <span className="task-body">{task.stuck}</span>
+                <span className="task-body">{rich(task.stuck)}</span>
               </div>
             )}
 

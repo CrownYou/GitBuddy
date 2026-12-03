@@ -560,16 +560,33 @@ const SCENARIOS = [
         id: 'recreate',
         title: '再正确地做一遍：补一份示例配置',
         why:
-          '撤掉只是"止损"，配置本身还是得有。正确的做法是提交一份**模板**：真实路径换成占位符，别人拿到填自己的就行。' +
-          '这也是团队里的惯例——真配置不进仓库，示例配置进仓库。',
-        how: '新建 config.example.json，把路径写成 <你的项目路径> → 回软件点「刷新」→ 暂存 → 提交（说明比如"补一份示例配置"）。',
+          '撤掉只是"止损"，配置本身还是得有。问题是：真配置里写着**你这台电脑的路径**，队友拿走根本跑不起来。' +
+          '所以团队里的惯例是——**真配置留自己电脑上、不提交；仓库里放一份示例配置（config.example.json）**，' +
+          '把路径写成占位符，谁需要就复制一份、改成自己的。',
+        how:
+          '在练习仓库文件夹里新建 config.example.json，内容照抄这一行（路径必须写成占位符，不能是你电脑上的真实路径）：\n' +
+          '{"repoPath": "<你的项目路径>", "editor": "记事本"}\n' +
+          '保存 → 回软件点「刷新」→ 在「改动」面板里「暂存」它 → 提交（说明写"补一份示例配置"）。',
         files: ['config.example.json'],
-        check: (ctx) =>
-          ctx.readFile('config.example.json').includes('<你的项目路径>') && ctx.status.files.length === 0,
-        stuck: async (ctx) =>
-          ctx.status.files.length > 0
-            ? '工作区还有没提交的改动：把 config.example.json 暂存并提交，这一步才算做完。'
-            : '还没有 config.example.json，或者里面没写占位符 <你的项目路径>。',
+        check: (ctx) => {
+          const text = ctx.readFile('config.example.json')
+          // 模板里不能出现本机路径（D:\ 或 C:/ 这种），否则别人拿去也用不了
+          const hasRealPath = /[A-Za-z]:[\\/]/.test(text)
+          return text.includes('repoPath') && !hasRealPath && ctx.status.files.length === 0
+        },
+        stuck: async (ctx) => {
+          if (ctx.status.files.length > 0) {
+            return '工作区还有没提交的改动：把 config.example.json 暂存并提交，这一步才算做完。'
+          }
+          // ctx.readFile 读不到文件时返回空字符串，所以先判空
+          const text = ctx.readFile('config.example.json')
+          if (!text.trim()) return '还没找到 config.example.json：在练习仓库文件夹里新建它。'
+          if (!text.includes('repoPath')) return '文件里没有 repoPath 这个字段，照抄题目里那一行就行。'
+          if (/[A-Za-z]:[\\/]/.test(text)) {
+            return '文件里还写着本机路径（比如 D:\\）：换成占位符 <你的项目路径>，队友才能用。'
+          }
+          return ''
+        },
       },
       {
         id: 'push',
