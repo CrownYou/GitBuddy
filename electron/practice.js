@@ -712,6 +712,76 @@ const SCENARIOS = [
     ],
   },
   {
+    id: 'revert-basic',
+    chapter: '第 7 章 · 进阶',
+    title: '已经推上去的怎么撤',
+    summary: '坏改动已经推给队友了，用「还原提交」撤掉它——历史不会断，别人也不用重新拉。',
+    background:
+      '撤销（reset）只适合还没推送的提交：它把历史抹掉，一旦推上去，队友那边就乱了。' +
+      '已经推送的改动要用 revert——它不删历史，而是新增一条"反向提交"把内容抵消掉。这个场景让你亲手走一遍。',
+    goal: '分清 reset 和 revert：什么时候能改写历史，什么时候只能往前走。',
+    async build(dir) {
+      const run = (args) => git.run(args, dir)
+      await run(['init', '-b', 'main', '--quiet'])
+      await run(['config', 'user.name', '练习生'])
+      await run(['config', 'user.email', 'practice@example.com'])
+      await run(['config', 'core.autocrlf', 'false'])
+      writeFile(dir, 'README.md', '# 学生信息管理\n\n一个用来练习的小项目。\n')
+      writeFile(dir, 'src/main.c', 'int main(void) {\n    return 0;\n}\n')
+      await run(['add', '-A'])
+      await run(['commit', '-m', '初始化项目', '--quiet'])
+      await attachFakeRemote(dir)
+
+      // 正常推进一个提交，并推到远程
+      writeFile(dir, 'src/main.c', 'int main(void) {\n    printf("学生信息管理\\n");\n    return 0;\n}\n')
+      await run(['add', '-A'])
+      await run(['commit', '-m', '加一句欢迎语', '--quiet'])
+      await run(['push', '-u', 'origin', 'main', '--quiet'])
+
+      // 然后一个"已经推上去的坏提交"
+      writeFile(dir, 'README.md', '# 学生信息管理系统（标题被写错了）\n\n这一行不该出现。\n')
+      await run(['add', '-A'])
+      await run(['commit', '-m', '改标题（写错了）', '--quiet'])
+      await run(['push', 'origin', 'main', '--quiet'])
+    },
+    tasks: [
+      {
+        id: 'revert',
+        title: '用「还原这个提交」把坏改动撤掉',
+        why:
+          '这个坏提交已经在远程了，如果按「撤销」那样把 HEAD 往回挪，远程就会和本地分叉，' +
+          '只能靠强推覆盖——队友那边会炸。revert 的做法是"往前再走一步，把内容退回去"。',
+        how: '在提交图上点最上面那条「改标题（写错了）」→ 右边「还原这个提交（revert）」→ 确定。',
+        files: ['README.md'],
+        check: (ctx) => ctx.log[0]?.subject.startsWith('Revert'),
+        stuck: async (ctx) =>
+          ctx.log[0]?.subject.startsWith('Revert')
+            ? ''
+            : '还没有反向提交：选中那个坏提交，点右边的「还原这个提交（revert）」。',
+      },
+      {
+        id: 'restored',
+        title: '确认内容真的退回去了',
+        why: 'revert 不是"删除那条提交"，而是生成一条内容相反的新提交。所以历史里两条都在，但文件内容回到了坏改动之前。',
+        how: '看右边的「改动」面板或者直接打开 README.md：标题应该恢复成「学生信息管理」。',
+        files: ['README.md'],
+        check: (ctx) => !ctx.readFile('README.md').includes('写错'),
+        stuck: async (ctx) =>
+          ctx.readFile('README.md').includes('写错') ? 'README.md 里还是写错的标题，检查一下还原的是不是那条提交。' : '',
+      },
+      {
+        id: 'push',
+        title: '把这条反向提交也推上去',
+        why: 'revert 产生的也是一条普通提交，推送它就是普通的快进推送，不会覆盖任何人的东西。',
+        how: '点左栏「推送」。',
+        check: async (ctx) => {
+          const remote = await ctx.remoteMain()
+          return Boolean(remote) && remote === ctx.head
+        },
+      },
+    ],
+  },
+  {
     id: 'unrelated-basic',
     chapter: '第 9 章 · 进阶',
     title: '两条历史对不上',

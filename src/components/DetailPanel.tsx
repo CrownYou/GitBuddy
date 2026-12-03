@@ -11,9 +11,11 @@ interface Props {
   isHead: boolean
   /** 撤销这次合并（只在 HEAD 是合并提交时出现） */
   onUndoMerge: () => void
+  /** 还原这个提交（git revert，新增一条反向提交） */
+  onRevert: () => void
 }
 
-export function DetailPanel({ detail, activeFile, patch, onSelectFile, isHead, onUndoMerge }: Props) {
+export function DetailPanel({ detail, activeFile, patch, onSelectFile, isHead, onUndoMerge, onRevert }: Props) {
   if (!detail) {
     return <div className="detail-empty">选中左边任意一个提交，这里会显示它改了什么。</div>
   }
@@ -38,6 +40,11 @@ export function DetailPanel({ detail, activeFile, patch, onSelectFile, isHead, o
           {detail.short}
           {detail.parents.length > 1 ? ' · 合并提交' : ''}
         </div>
+        {detail.parents.length <= 1 && (
+          <button type="button" className="btn btn-small detail-revert" onClick={onRevert}>
+            还原这个提交（revert）
+          </button>
+        )}
         {isHead && detail.parents.length > 1 && (
           <button type="button" className="btn btn-small detail-undo-merge" onClick={onUndoMerge}>
             撤销这次合并（回到合并前）

@@ -878,8 +878,13 @@ async function pushBranch(dir, options = {}) {
 
 /** 正在合并时返回 MERGE_HEAD 的提交号，否则 null */
 async function mergeHead(dir) {
-  const result = await runResult(['rev-parse', '--verify', '--quiet', 'MERGE_HEAD'], dir)
-  return result.code === 0 ? result.stdout.trim() : null
+  // 合并、revert、cherry-pick 三者冲突时都会留下一个"进行中"的标记，
+  // 界面上的冲突面板对它们是一视同仁的。
+  for (const ref of ['MERGE_HEAD', 'REVERT_HEAD', 'CHERRY_PICK_HEAD']) {
+    const result = await runResult(['rev-parse', '--verify', '--quiet', ref], dir)
+    if (result.code === 0) return result.stdout.trim()
+  }
+  return null
 }
 
 async function conflictedFiles(dir) {
@@ -995,7 +1000,40 @@ async function completeMerge(dir, message) {
   return { output: stdout.trim() }
 }
 
+/**
+ * 还原某个提交（git revert）：新增一条"反向提交"把它的改动抵消掉。
+ * 和 reset 的区别：历史不会消失，已经推送过的提交也能安全撤销。
+ * 合并提交需要 -m 参数，这里先挡掉，让用户去命令行明确指定。
+ */
+async function revertCommit(dir, sha) {
+  if (!sha) throw new Error('没有指定要还原的提交。')
+  const line = (await tryRun(['rev-list', '--parents', '-n', '1', sha], dir, '')).trim()
+  const parts = line.split(/\s+/).filter(Boolean)
+  if (parts.length > 2) {
+    const error = new Error(
+      `这是合并提交（有 ${parts.length - 1} 个父提交）。还原合并提交必须先告诉 Git「以哪一条线为主」，` +
+        `GitBuddy 暂时不做这个决定。\n可以用命令行：git revert -m 1 ${sha.slice(0, 7)}`,
+    )
+    error.code = 'MERGE_COMMIT'
+    throw error
+  }
+  try {
+    const { stdout } = await run(['revert', '--no-edit', sha], dir)
+    return { conflicted: false, output: stdout.trim() }
+  } catch (error) {
+    // 冲突不算失败：先把冲突文件交给界面，解完再完成这次 revert
+    const pending = await mergeHead(dir)
+    if (pending) return { conflicted: true, output: String(error.message || '') }
+    throw error
+  }
+}
+
 async function abortMerge(dir) {
+  const reverting = await runResult(['rev-parse', '--verify', '--quiet', 'REVERT_HEAD'], dir)
+  if (reverting.code === 0) {
+    await run(['revert', '--abort'], dir)
+    return { aborted: true }
+  }
   await run(['merge', '--abort'], dir)
   return { aborted: true }
 }
@@ -1363,6 +1401,7 @@ module.exports = {
   revParse,
   isAncestor,
   resetTo,
+  revertCommit,
   mergeEvidence,
   run,
   onCommand,

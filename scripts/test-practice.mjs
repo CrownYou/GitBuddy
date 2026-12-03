@@ -28,8 +28,8 @@ const doneIds = (state) => state.tasks.filter((t) => t.done).map((t) => t.id)
 /* 0. 场景清单 */
 const scenarios = practice.listScenarios()
 check(
-  '场景数量为 10',
-  scenarios.length === 10,
+  '场景数量为 11',
+  scenarios.length === 11,
   scenarios.map((s) => s.id).join(','),
 )
 check(
@@ -298,7 +298,31 @@ check(
   state.tasks.find((t) => t.id === 'edit').file,
 )
 
-/* 9. 两条不相干的历史 */
+/* 9. 已经推上去的怎么撤（revert） */
+await practice.buildScenario(dst, 'revert-basic')
+state = await practice.checkScenario(dst)
+check('revert 场景：初始三关都未完成', doneIds(state).length === 0, doneIds(state).join(','))
+
+const badHead = (await git.openRepo(dst)).log[0]
+check('坏提交已经在远程也能撤（revert）', /写错/.test(badHead.subject), badHead.subject)
+
+const reverted = await git.revertCommit(dst, badHead.hash)
+check('revert 不产生冲突', reverted.conflicted === false, '')
+state = await practice.checkScenario(dst)
+check('revert 场景：前两关通过', doneIds(state).join(',') === 'revert,restored', doneIds(state).join(','))
+
+const afterLog = (await git.openRepo(dst)).log
+check(
+  'revert 后历史里两条都在（不是删除）',
+  afterLog.length >= 4 && afterLog[0].subject.startsWith('Revert'),
+  afterLog[0].subject,
+)
+
+await git.pushBranch(dst)
+state = await practice.checkScenario(dst)
+check('revert 场景：推送后三关全过', allDone(state), doneIds(state).join(','))
+
+/* 10. 两条不相干的历史 */
 await practice.buildScenario(dst, 'unrelated-basic')
 state = await practice.checkScenario(dst)
 check('无关历史场景：初始三关都未完成', doneIds(state).length === 0, doneIds(state).join(','))
@@ -338,7 +362,7 @@ await git.pushBranch(dst)
 state = await practice.checkScenario(dst)
 check('三关全过', allDone(state), doneIds(state).join(','))
 
-/* 10. 不是练习仓库要报错 */
+/* 11. 不是练习仓库要报错 */
 const lonely = path.resolve('.tmp/test-practice-lonely')
 fs.rmSync(lonely, { recursive: true, force: true })
 fs.mkdirSync(lonely, { recursive: true })
@@ -350,7 +374,7 @@ try {
 }
 check('非练习目录给出明确提示', error.includes('不是练习仓库'), error.split('\n')[0])
 
-/* 11. 重建会清空进度 */
+/* 12. 重建会清空进度 */
 await practice.buildScenario(dst, 'four-zones')
 state = await practice.checkScenario(dst)
 check('重建后进度归零', state.tasks.every((t) => !t.done), '')

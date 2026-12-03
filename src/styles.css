@@ -1811,6 +1811,10 @@ button {
   font-size: 11px;
   color: #5f6d80;
 }
+.detail-revert {
+  margin-top: 8px;
+  align-self: flex-start;
+}
 .detail-undo-merge {
   margin-top: 8px;
 }

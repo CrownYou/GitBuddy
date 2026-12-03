@@ -371,6 +371,7 @@ handle('revealPath', async (dir, rel) => {
 /* ---------------------------------------------------------------- 撤销 */
 
 handle('resetTo', (dir, target, mode) => git.resetTo(dir, target, mode))
+handle('revertCommit', (dir, sha) => git.revertCommit(dir, sha))
 handle('revParse', (dir, ref) => git.revParse(dir, ref))
 
 app.whenReady().then(() => {

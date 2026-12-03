@@ -94,6 +94,7 @@ type BranchDialog =
   | { kind: 'create-repo' }
   | { kind: 'set-remote' }
   | { kind: 'unrelated' }
+  | { kind: 'revert'; sha: string; short: string; subject: string }
   | { kind: 'about' }
   | null
 
@@ -677,6 +678,27 @@ export default function App() {
     }
   }, [dialog, dir])
 
+  /** 还原一个提交：新增反向提交，历史不消失，推过的也能安全撤 */
+  const doRevert = useCallback(async () => {
+    if (!dir || dialog?.kind !== 'revert') return
+    setBusy(true)
+    setError(null)
+    try {
+      const result = await api.revertCommit(dir, dialog.sha)
+      setDialog(null)
+      await reload(true)
+      setFlash(
+        result.conflicted
+          ? '改动有冲突：右侧冲突面板里选一个版本，再点「完成合并」'
+          : '已生成一条反向提交，确认没问题就可以推送',
+      )
+    } catch (err) {
+      setError(toMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }, [dir, dialog, reload])
+
   /** 用本地历史覆盖远程（两条不相干的历史时的一种选择） */
   const overwriteRemote = useCallback(async () => {
     if (!dir) return
@@ -892,6 +914,14 @@ export default function App() {
     },
     [dir, reload, snapshot, openAuth],
   )
+
+  // 截图专用：GITBUDDY_SHOT_DIALOG=revert 时，用当前 HEAD 打开还原弹窗
+  useEffect(() => {
+    if (shotDialog !== 'revert' || !snapshot) return
+    const head = snapshot.log[0]
+    if (!head) return
+    setDialog({ kind: 'revert', sha: head.hash, short: head.short, subject: head.subject })
+  }, [shotDialog, snapshot])
 
   // 截图专用：GITBUDDY_SHOT_ACTION=pushfail 时自动推一次，把「推送被拒」的提示拍下来
   // 走的是和点按钮完全一样的 runRemote，这样拍到的就是真实行为
@@ -1368,6 +1398,15 @@ export default function App() {
                     onSelectFile={setActiveFile}
                     isHead={Boolean(detail && snapshot.repo.head === detail.hash)}
                     onUndoMerge={() => setDialog({ kind: 'undo-merge' })}
+    onRevert={() =>
+      detail &&
+      setDialog({
+        kind: 'revert',
+        sha: detail.hash,
+        short: detail.short,
+        subject: detail.body.split('\n')[0] || '(没有提交说明)',
+      })
+    }
                   />
                 )}
               </div>
@@ -1493,6 +1532,36 @@ export default function App() {
             把 <code>{dialog.ref}</code> 检出到本地。如果本地还没有同名分支，会新建一个并跟踪它，
             相当于 <code>git checkout -b ... --track ...</code>。
           </p>
+        </Dialog>
+      )}
+
+      {dialog?.kind === 'revert' && (
+        <Dialog
+          title="还原这个提交"
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <button type="button" className="btn" onClick={() => setDialog(null)}>
+                取消
+              </button>
+              <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void doRevert()}>
+                还原
+              </button>
+            </>
+          }
+        >
+          <p className="modal-tip">
+            对 <code>{dialog.short}</code>「{dialog.subject}」执行 <code>git revert {dialog.short}</code>。
+          </p>
+          <p className="modal-tip">
+            它<strong>不会删掉历史</strong>，而是新增一条把这次改动抵消掉的提交。所以——
+            <strong>已经推送到远程的提交也能安全还原</strong>，别人拉一下就行，不用强推。
+          </p>
+          <p className="modal-tip">
+            和「撤销」的区别：撤销是<strong>把 HEAD 往回挪</strong>（历史被抹掉，只适合还没推送的提交）；
+            还原是<strong>历史继续往前走</strong>，把内容退回去。
+          </p>
+          <p className="modal-tip">如果这次提交改的文件后来又被改过，可能会冲突，到时候在冲突面板里解决。</p>
         </Dialog>
       )}
 
@@ -2221,7 +2290,7 @@ export default function App() {
                   点一下就知道这次提交动了哪几行。
                 </li>
                 <li>
-                  <b>练得会</b>　内置 10 个分章沙盒（四层模型 → 冲突 → 推送拉取），在你自己电脑上造一个假仓库慢慢练，
+                  <b>练得会</b>　内置 11 个分章沙盒（四层模型 → 冲突 → 推送拉取），在你自己电脑上造一个假仓库慢慢练，
                   做错也弄不坏真实项目。
                 </li>
                 <li>
@@ -2389,7 +2458,7 @@ function Welcome({
             </ol>
             <div className="welcome-chips">
               <span className="welcome-chip is-blue">git 命令实时翻译</span>
-              <span className="welcome-chip is-green">10 个练习沙盒</span>
+              <span className="welcome-chip is-green">11 个练习沙盒</span>
               <span className="welcome-chip is-amber">可连 github、gitee</span>
             </div>
           </div>

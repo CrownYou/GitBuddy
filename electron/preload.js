@@ -90,5 +90,6 @@ contextBridge.exposeInMainWorld('gitbuddy', {
     return () => ipcRenderer.removeListener('git-progress', listener)
   },
   resetTo: (dir, target, mode) => invoke('resetTo', dir, target, mode),
+  revertCommit: (dir, sha) => invoke('revertCommit', dir, sha),
   revParse: (dir, ref) => invoke('revParse', dir, ref),
 })

@@ -128,6 +128,7 @@ interface GitBuddyBridge {
   /** 推送/拉取/克隆时 git 的进度行 */
   onGitProgress(callback: (line: string) => void): () => void
   resetTo(dir: string, target: string, mode: 'soft' | 'hard'): Promise<{ target: string; mode: string }>
+  revertCommit(dir: string, sha: string): Promise<{ conflicted: boolean; output: string }>
   revParse(dir: string, ref: string): Promise<string>
 }
 
@@ -226,5 +227,6 @@ export const api = {
   onGitProgress: (callback: (line: string) => void) => needBridge().onGitProgress(callback),
   resetTo: (dir: string, target: string, mode: 'soft' | 'hard') =>
     needBridge().resetTo(dir, target, mode),
+  revertCommit: (dir: string, sha: string) => needBridge().revertCommit(dir, sha),
   revParse: (dir: string, ref: string) => needBridge().revParse(dir, ref),
 }
