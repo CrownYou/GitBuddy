@@ -859,6 +859,41 @@ button {
 }
 
 /* 常驻引导条（在提交图下方） */
+/* 提交图和题目区之间的拖动分隔条 */
+.splitter {
+  flex: none;
+  height: 7px;
+  cursor: row-resize;
+  background: var(--panel);
+  border-top: 1px solid var(--border-soft);
+  position: relative;
+}
+.splitter::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 46px;
+  height: 3px;
+  margin: -1.5px 0 0 -23px;
+  border-radius: 999px;
+  background: #33404f;
+}
+.splitter:hover::after,
+.splitter:active::after {
+  background: var(--accent);
+}
+.guide-dock {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.guide-dock > .practice-guide {
+  flex: 1;
+  max-height: none;
+}
+
 .practice-guide {
   flex: none;
   border-top: 1px solid var(--border-soft);

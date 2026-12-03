@@ -25,6 +25,7 @@ import type {
 } from './types'
 
 const LAST_REPO_KEY = 'gitbuddy:lastRepo'
+const GUIDE_HEIGHT_KEY = 'gitbuddy:guideHeight'
 const ZOOM_KEY = 'gitbuddy:zoom'
 const RECENT_KEY = 'gitbuddy:recent'
 const CREATE_PARENT_KEY = 'gitbuddy:createParent'
@@ -152,6 +153,12 @@ export default function App() {
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([])
   const [practiceScenarios, setPracticeScenarios] = useState<PracticeScenario[]>([])
   const [practiceState, setPracticeState] = useState<PracticeState | null>(null)
+  /** 题目区的高度（拖动分隔条调整，null = 用默认上限） */
+  const [guideHeight, setGuideHeight] = useState<number | null>(() => {
+    const saved = Number(window.localStorage.getItem(GUIDE_HEIGHT_KEY))
+    return Number.isFinite(saved) && saved > 0 ? saved : null
+  })
+  const dragRef = useRef<{ startY: number; startH: number } | null>(null)
   const [practicePath, setPracticePath] = useState('')
   const [practiceLabel, setPracticeLabel] = useState('')
   const [practiceLoading, setPracticeLoading] = useState(false)
@@ -1336,14 +1343,51 @@ export default function App() {
             </div>
             <CommitGraph layout={layout} selected={selectedHash} onSelect={handleSelectCommit} />
             {practiceState && (
-              <PracticeGuide
-                state={practiceState}
-                hasUpstream={Boolean(snapshot.status.upstream)}
-                onRefresh={() => void loadPracticeState(snapshot.repo.toplevel)}
-                onChoose={() => setDialog({ kind: 'practice' })}
-                onReveal={(file) => void revealTask(file)}
-                onMark={(taskId, done) => void markTask(taskId, done)}
-              />
+              <>
+                <div
+                  className="splitter"
+                  title="拖动调整题目区高度（双击恢复默认）"
+                  onPointerDown={(event) => {
+                    const dock = (event.currentTarget.parentElement?.querySelector('.guide-dock') as HTMLElement) || null
+                    dragRef.current = {
+                      startY: event.clientY,
+                      startH: dock?.offsetHeight ?? 320,
+                    }
+                    event.currentTarget.setPointerCapture(event.pointerId)
+                  }}
+                  onPointerMove={(event) => {
+                    const drag = dragRef.current
+                    if (!drag) return
+                    const next = drag.startH + (drag.startY - event.clientY)
+                    const max = Math.round(window.innerHeight * 0.82)
+                    setGuideHeight(Math.max(150, Math.min(next, max)))
+                  }}
+                  onPointerUp={(event) => {
+                    if (!dragRef.current) return
+                    dragRef.current = null
+                    event.currentTarget.releasePointerCapture(event.pointerId)
+                    const dock = (event.currentTarget.parentElement?.querySelector('.guide-dock') as HTMLElement) || null
+                    if (dock) window.localStorage.setItem(GUIDE_HEIGHT_KEY, String(Math.round(dock.offsetHeight)))
+                  }}
+                  onDoubleClick={() => {
+                    setGuideHeight(null)
+                    window.localStorage.removeItem(GUIDE_HEIGHT_KEY)
+                  }}
+                />
+                <div
+                  className="guide-dock"
+                  style={guideHeight ? { height: `${guideHeight}px` } : undefined}
+                >
+                  <PracticeGuide
+                    state={practiceState}
+                    hasUpstream={Boolean(snapshot.status.upstream)}
+                    onRefresh={() => void loadPracticeState(snapshot.repo.toplevel)}
+                    onChoose={() => setDialog({ kind: 'practice' })}
+                    onReveal={(file) => void revealTask(file)}
+                    onMark={(taskId, done) => void markTask(taskId, done)}
+                  />
+                </div>
+              </>
             )}
             {!practiceState && practiceLoading && (
               <div className="practice-loading">正在读取练习进度……</div>

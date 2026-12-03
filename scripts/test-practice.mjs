@@ -304,13 +304,13 @@ state = await practice.checkScenario(dst)
 check('revert 场景：初始三关都未完成', doneIds(state).length === 0, doneIds(state).join(','))
 
 const badHead = (await git.openRepo(dst)).log[0]
-check('坏提交（本机配置）已经在远程也能撤', /本机配置/.test(badHead.subject), badHead.subject)
+check('坏提交（测试数据）已经在远程也能撤', /测试数据/.test(badHead.subject), badHead.subject)
 
 const reverted = await git.revertCommit(dst, badHead.hash)
 check('revert 不产生冲突', reverted.conflicted === false, '')
 state = await practice.checkScenario(dst)
 check('revert 场景：第一关通过', doneIds(state).includes('revert'), doneIds(state).join(','))
-check('revert 后 config.json 消失了', !fs.existsSync(path.join(dst, 'config.json')), '')
+check('revert 后 temp-data.bin 消失了', !fs.existsSync(path.join(dst, 'temp-data.bin')), '')
 
 const afterLog = (await git.openRepo(dst)).log
 check(
@@ -319,12 +319,12 @@ check(
   afterLog[0].subject,
 )
 
-// 补一份正确的示例配置（这一步是"重做"，不是撤销）
-write('config.example.json', '{\n  "repoPath": "<你的项目路径>"\n}\n')
-await git.stage(dst, ['config.example.json'])
-await git.commit(dst, '补一份示例配置', '')
+// 补一条 ignore 规则（防止下次再犯）
+write('.gitignore', '*.bin\n')
+await git.stage(dst, ['.gitignore'])
+await git.commit(dst, '忽略测试数据', '')
 state = await practice.checkScenario(dst)
-check('revert 场景：补好示例配置后两关通过', doneIds(state).join(',') === 'revert,recreate', doneIds(state).join(','))
+check('revert 场景：补好 .gitignore 后两关通过', doneIds(state).join(',') === 'revert,ignore', doneIds(state).join(','))
 
 await git.pushBranch(dst)
 state = await practice.checkScenario(dst)

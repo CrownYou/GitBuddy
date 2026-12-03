@@ -513,16 +513,17 @@ const SCENARIOS = [
     ],
   },
 
+
   {
     id: 'revert-basic',
     chapter: '第 7 章 · 进阶',
     title: '已经推上去的怎么撤',
-    summary: '不小心把本机配置推给队友了。先撤掉，再补一份正确的示例配置，最后推上去。',
+    summary: '误把一份测试数据提交并推送了。先撤掉它，再补一条 ignore 规则，防止下次再犯。',
     background:
-      '你把一份写着本机路径的 config.json 提交并推送了，队友拉下去直接跑不起来。' +
-      '这时不能用「撤销」——那会改写历史，只能强推覆盖。要用 revert：新增一条反向提交把内容抵消掉。' +
-      '但撤掉只是止损，配置本身还得有，所以最后还要补一份不含真实路径的示例配置。',
-    goal: '分清 reset 和 revert，并体会"撤销之后还要重做正确的"才算收尾。',
+      '你把一份 200 行的测试数据 temp-data.bin 提交并推给队友了——仓库因此变大，队友每次拉都慢。' +
+      '这个提交已经在远程，不能用「撤销」（那会改写历史、只能强推）。要用 revert：新增一条反向提交把内容抵消掉。' +
+      '撤掉之后还要补一条 .gitignore，否则下次还会犯同样的错。',
+    goal: '分清 reset 和 revert，并且知道"撤销"之后通常还要补一条规则防止重犯。',
     async build(dir) {
       const run = (args) => git.run(args, dir)
       await run(['init', '-b', 'main', '--quiet'])
@@ -535,10 +536,11 @@ const SCENARIOS = [
       await run(['commit', '-m', '初始化项目', '--quiet'])
       await attachFakeRemote(dir)
 
-      // 坏提交：把写着本机路径的配置推了上去
-      writeFile(dir, 'config.json', '{\n  "repoPath": "D:\\\\我的项目\\\\代码",\n  "editor": "记事本"\n}\n')
+      // 坏提交：把一大份测试数据推了上去
+      const rows = Array.from({ length: 200 }, (_, i) => `2026-12-01,student-${i + 1},${80 + (i % 20)}`).join('\n')
+      writeFile(dir, 'temp-data.bin', `${rows}\n`)
       await run(['add', '-A'])
-      await run(['commit', '-m', '加一份本机配置', '--quiet'])
+      await run(['commit', '-m', '加一份测试数据', '--quiet'])
       await run(['push', 'origin', 'main', '--quiet'])
     },
     tasks: [
@@ -547,51 +549,40 @@ const SCENARIOS = [
         title: '先把那条提交撤下来',
         why:
           '它已经在远程了。用「撤销」把 HEAD 往回挪，只会让本地和远程分叉，最后还得强推覆盖——队友那边就乱了。' +
-          'revert 是"往前再走一步，把内容退回去"，历史不会断，谁都好拉。',
-        how: '在提交图上点最上面那条「加一份本机配置」→ 右边「还原这个提交（revert）」→ 确定。',
-        files: ['config.json'],
+          'revert 是"往前再走一步，把内容退回去"：历史不会断，推上去是普通快进，谁都好拉。',
+        how: '在提交图上点最上面那条「加一份测试数据」→ 右边「还原这个提交（revert）」→ 确定。',
+        files: ['temp-data.bin'],
         check: (ctx) => Boolean(ctx.log[0]?.subject.startsWith('Revert')),
         stuck: async (ctx) =>
           ctx.log[0]?.subject.startsWith('Revert')
             ? ''
-            : '还没有反向提交：选中那条「加一份本机配置」，点右边的「还原这个提交（revert）」。',
+            : '还没有反向提交：选中那条「加一份测试数据」，点右边的「还原这个提交（revert）」。',
       },
       {
-        id: 'recreate',
-        title: '再正确地做一遍：补一份示例配置',
+        id: 'ignore',
+        title: '补一条规则，防止下次再犯',
         why:
-          '撤掉只是"止损"，配置本身还是得有。问题是：真配置里写着**你这台电脑的路径**，队友拿走根本跑不起来。' +
-          '所以团队里的惯例是——**真配置留自己电脑上、不提交；仓库里放一份示例配置（config.example.json）**，' +
-          '把路径写成占位符，谁需要就复制一份、改成自己的。',
+          'revert 只是把这一次撤掉，文件本身还在你硬盘上，下次 `git add .` 又会把它加进来。' +
+          '仓库根目录的 **.gitignore** 可以告诉 Git「这类文件永远别管」——写一行就能一劳永逸。',
         how:
-          '在练习仓库文件夹里新建 config.example.json，内容照抄这一行（路径必须写成占位符，不能是你电脑上的真实路径）：\n' +
-          '{"repoPath": "<你的项目路径>", "editor": "记事本"}\n' +
-          '保存 → 回软件点「刷新」→ 在「改动」面板里「暂存」它 → 提交（说明写"补一份示例配置"）。',
-        files: ['config.example.json'],
+          '在练习仓库根目录新建 .gitignore，里面只写一行 *.bin → 回软件点「刷新」→ 把这个 .gitignore 暂存 → 提交（说明写"忽略测试数据"）。',
+        files: ['.gitignore'],
         check: (ctx) => {
-          const text = ctx.readFile('config.example.json')
-          // 模板里不能出现本机路径（D:\ 或 C:/ 这种），否则别人拿去也用不了
-          const hasRealPath = /[A-Za-z]:[\\/]/.test(text)
-          return text.includes('repoPath') && !hasRealPath && ctx.status.files.length === 0
+          const text = ctx.readFile('.gitignore')
+          return /bin/i.test(text) && ctx.status.files.length === 0
         },
         stuck: async (ctx) => {
-          if (ctx.status.files.length > 0) {
-            return '工作区还有没提交的改动：把 config.example.json 暂存并提交，这一步才算做完。'
-          }
-          // ctx.readFile 读不到文件时返回空字符串，所以先判空
-          const text = ctx.readFile('config.example.json')
-          if (!text.trim()) return '还没找到 config.example.json：在练习仓库文件夹里新建它。'
-          if (!text.includes('repoPath')) return '文件里没有 repoPath 这个字段，照抄题目里那一行就行。'
-          if (/[A-Za-z]:[\\/]/.test(text)) {
-            return '文件里还写着本机路径（比如 D:\\）：换成占位符 <你的项目路径>，队友才能用。'
-          }
+          if (ctx.status.files.length > 0) return '工作区还有没提交的改动：把 .gitignore 暂存并提交，这一步才算做完。'
+          const text = ctx.readFile('.gitignore')
+          if (!text.trim()) return '还没找到 .gitignore：在仓库根目录新建它。'
+          if (!/bin/i.test(text)) return '规则里没提到 .bin：写一行 *.bin 就够了。'
           return ''
         },
       },
       {
         id: 'push',
         title: '把这两条提交都推上去',
-        why: 'revert 产生的也是普通提交，推送它就是普通快进推送，不会覆盖队友的东西。队友拉一下就能拿到正确版本。',
+        why: 'revert 产生的也是普通提交，推送它就是普通快进推送，不会覆盖队友的东西。队友拉一下，仓库就干净了。',
         how: '点左栏「推送」。',
         check: async (ctx) => {
           const remote = await ctx.remoteMain()
