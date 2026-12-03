@@ -304,19 +304,27 @@ state = await practice.checkScenario(dst)
 check('revert 场景：初始三关都未完成', doneIds(state).length === 0, doneIds(state).join(','))
 
 const badHead = (await git.openRepo(dst)).log[0]
-check('坏提交已经在远程也能撤（revert）', /写错/.test(badHead.subject), badHead.subject)
+check('坏提交（本机配置）已经在远程也能撤', /本机配置/.test(badHead.subject), badHead.subject)
 
 const reverted = await git.revertCommit(dst, badHead.hash)
 check('revert 不产生冲突', reverted.conflicted === false, '')
 state = await practice.checkScenario(dst)
-check('revert 场景：前两关通过', doneIds(state).join(',') === 'revert,restored', doneIds(state).join(','))
+check('revert 场景：第一关通过', doneIds(state).includes('revert'), doneIds(state).join(','))
+check('revert 后 config.json 消失了', !fs.existsSync(path.join(dst, 'config.json')), '')
 
 const afterLog = (await git.openRepo(dst)).log
 check(
   'revert 后历史里两条都在（不是删除）',
-  afterLog.length >= 4 && afterLog[0].subject.startsWith('Revert'),
+  afterLog.length >= 3 && afterLog[0].subject.startsWith('Revert'),
   afterLog[0].subject,
 )
+
+// 补一份正确的示例配置（这一步是"重做"，不是撤销）
+write('config.example.json', '{\n  "repoPath": "<你的项目路径>"\n}\n')
+await git.stage(dst, ['config.example.json'])
+await git.commit(dst, '补一份示例配置', '')
+state = await practice.checkScenario(dst)
+check('revert 场景：补好示例配置后两关通过', doneIds(state).join(',') === 'revert,recreate', doneIds(state).join(','))
 
 await git.pushBranch(dst)
 state = await practice.checkScenario(dst)
