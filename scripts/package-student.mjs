@@ -1,4 +1,4 @@
-// 生成/更新「学生版」绿色包：把构建产物塞进 Electron 运行时里。
+// 生成/更新「Release 版」绿色包：把构建产物塞进 Electron 运行时里。
 // 用法：pnpm package:student
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const devRoot = path.resolve(here, '..')
 const parent = path.dirname(devRoot)
-const outDir = path.join(parent, '学生版')
+const outDir = path.join(parent, 'GitBuddy')
 const runtimeSrc = path.join(devRoot, 'node_modules', 'electron', 'dist')
 
 function copyDir(from, to) {
@@ -51,7 +51,7 @@ function main() {
   fs.writeFileSync(path.join(appDir, 'package.json'), `${JSON.stringify(pkg, null, 2)}\n`, 'utf8')
 
   // 3. 给学生看的说明
-  const note = `GitBuddy 学生版（免安装）
+  const note = `GitBuddy Release 版（免安装）
 
 怎么用：
 1. 双击本文件夹里的 GitBuddy.exe 就能启动，不需要安装。
@@ -79,7 +79,7 @@ function main() {
         return sum + (entry.isDirectory() ? total(full) : fs.statSync(full).size)
       }, 0)
 
-  console.log(`学生版已更新：${outDir}`)
+  console.log(`免安装版已更新：${outDir}`)
   console.log(`大小约 ${Math.round(total(outDir) / 1024 / 1024)} MB`)
 }
 

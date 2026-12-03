@@ -9,18 +9,18 @@
 ```
 D:\MyProjects\GitLarken\
     开发版\       ← 本目录：源码、脚本、文档（含 .git）
-    学生版\       ← 免安装绿色版：双击 GitBuddy.exe 直接运行，283 MB
+    GitBuddy\      ← 免安装绿色版：双击 GitBuddy.exe 直接运行，283 MB
     工具\         ← 作者自用脚本（换二维码、换图标），见 工具\README.md
 ```
 
-> 二维码和图标是加密/程序生成的，换它们要用 `工具\` 里的脚本，改完重新打包学生版。
+> 二维码和图标是加密/程序生成的，换它们要用 `工具\` 里的脚本，改完重新打包 Release 版。
 
-学生版是把「开发版」构建后的产物（`dist/` + `electron/` + `assets/` + `docs/`）放进 Electron 运行时里。
-改了代码之后重新生成学生版：
+Release 版是把「开发版」构建后的产物（`dist/` + `electron/` + `assets/` + `docs/`）放进 Electron 运行时里。
+改了代码之后重新生成 Release 版：
 
 ```bash
 pnpm build                                   # 生成 dist/
-robocopy ..\学生版\resources\app\dist .\dist # 或者按 README 末尾的打包步骤重来
+robocopy ..\GitBuddy\resources\app\dist .\dist # 或者按 README 末尾的打包步骤重来
 ```
 
 ## 教学材料
