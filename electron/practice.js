@@ -514,75 +514,82 @@ const SCENARIOS = [
   },
 
 
+
   {
     id: 'revert-basic',
     chapter: '第 7 章 · 进阶',
     title: '已经推上去的怎么撤',
-    summary: '误把一份测试数据提交并推送了。先撤掉它，再补一条 ignore 规则，防止下次再犯。',
+    summary: '一个写错的新功能已经推上去了。整条撤掉，再正确地写一遍。',
     background:
-      '你把一份 200 行的测试数据 temp-data.bin 提交并推给队友了——仓库因此变大，队友每次拉都慢。' +
-      '这个提交已经在远程，不能用「撤销」（那会改写历史、只能强推）。要用 revert：新增一条反向提交把内容抵消掉。' +
-      '撤掉之后还要补一条 .gitignore，否则下次还会犯同样的错。',
-    goal: '分清 reset 和 revert，并且知道"撤销"之后通常还要补一条规则防止重犯。',
+      '有人提交了一个「加乘法功能」，但实现写错了（写成 a - b），还留了一行调试用的 printf，而且已经推到远程了。' +
+      '整个提交都不该留——它已经在远程，不能用「撤销」把历史抹掉，要用 revert 生成一条反向提交。' +
+      '注意 revert 是把整条提交都撤掉，所以功能本身还得你再写一遍。',
+    goal: '分清 reset 和 revert；理解 revert 撤的是整条提交，所以"撤掉 + 重做"才是完整的一次修正。',
     async build(dir) {
       const run = (args) => git.run(args, dir)
       await run(['init', '-b', 'main', '--quiet'])
       await run(['config', 'user.name', '练习生'])
       await run(['config', 'user.email', 'practice@example.com'])
       await run(['config', 'core.autocrlf', 'false'])
-      writeFile(dir, 'README.md', '# 学生信息管理\n\n一个用来练习的小项目。\n')
-      writeFile(dir, 'src/main.c', 'int main(void) {\n    return 0;\n}\n')
+      writeFile(dir, 'README.md', '# 学生成绩计算\n\n一个用来练习的小项目。\n')
+      writeFile(dir, 'src/calc.c', 'int add(int a, int b) {\n    return a + b;\n}\n')
       await run(['add', '-A'])
       await run(['commit', '-m', '初始化项目', '--quiet'])
       await attachFakeRemote(dir)
 
-      // 坏提交：把一大份测试数据推了上去
-      const rows = Array.from({ length: 200 }, (_, i) => `2026-12-01,student-${i + 1},${80 + (i % 20)}`).join('\n')
-      writeFile(dir, 'temp-data.bin', `${rows}\n`)
+      // 坏提交：想加乘法，结果写成减法，还带了调试输出
+      writeFile(
+        dir,
+        'src/calc.c',
+        'int add(int a, int b) {\n    return a + b;\n}\n\n' +
+          'int mul(int a, int b) {\n    printf("DEBUG mul\\n");\n    return a - b;\n}\n',
+      )
       await run(['add', '-A'])
-      await run(['commit', '-m', '加一份测试数据', '--quiet'])
+      await run(['commit', '-m', '加乘法功能（写错了）', '--quiet'])
       await run(['push', 'origin', 'main', '--quiet'])
     },
     tasks: [
       {
         id: 'revert',
-        title: '先把那条提交撤下来',
+        title: '把这条提交整条撤掉',
         why:
-          '它已经在远程了。用「撤销」把 HEAD 往回挪，只会让本地和远程分叉，最后还得强推覆盖——队友那边就乱了。' +
-          'revert 是"往前再走一步，把内容退回去"：历史不会断，推上去是普通快进，谁都好拉。',
-        how: '在提交图上点最上面那条「加一份测试数据」→ 右边「还原这个提交（revert）」→ 确定。',
-        files: ['temp-data.bin'],
+          '这条提交里有三样东西：想要的功能、写错的实现、不该出现的 printf。它已经在远程了，' +
+          '用「撤销」把 HEAD 往回挪会让本地和远程分叉，最后只能强推覆盖。revert 是往前再走一步、把内容退回去，历史不断。',
+        how: '在提交图上点最上面那条「加乘法功能（写错了）」→ 右边「还原这个提交（revert）」→ 确定。',
+        files: ['src/calc.c'],
         check: (ctx) => Boolean(ctx.log[0]?.subject.startsWith('Revert')),
         stuck: async (ctx) =>
           ctx.log[0]?.subject.startsWith('Revert')
             ? ''
-            : '还没有反向提交：选中那条「加一份测试数据」，点右边的「还原这个提交（revert）」。',
+            : '还没有反向提交：选中那条「加乘法功能（写错了）」，点右边的「还原这个提交（revert）」。',
       },
       {
-        id: 'ignore',
-        title: '补一条规则，防止下次再犯',
+        id: 'redo',
+        title: '功能归功能：正确地写一遍',
         why:
-          'revert 只是把这一次撤掉，文件本身还在你硬盘上，下次 `git add .` 又会把它加进来。' +
-          '仓库根目录的 **.gitignore** 可以告诉 Git「这类文件永远别管」——写一行就能一劳永逸。',
+          'revert 把整条提交都撤了——包括你真正想要的那个乘法功能，而且现在 calc.c 里连 printf 也没了。' +
+          '所以还要重做一遍：这次写对，也不要留调试输出。这就是"撤销 ≠ 修好"的意思。',
         how:
-          '在练习仓库根目录新建 .gitignore，里面只写一行 *.bin → 回软件点「刷新」→ 把这个 .gitignore 暂存 → 提交（说明写"忽略测试数据"）。',
-        files: ['.gitignore'],
+          '用「打开 src/calc.c 所在位置」打开文件，在末尾加上这个函数（不要 printf），保存 → 回软件点「刷新」→ 暂存 → 提交（说明写"正确实现乘法"）：\n' +
+          'int mul(int a, int b) { return a * b; }',
+        files: ['src/calc.c'],
         check: (ctx) => {
-          const text = ctx.readFile('.gitignore')
-          return /bin/i.test(text) && ctx.status.files.length === 0
+          const text = ctx.readFile('src/calc.c')
+          return /mul\s*\(/.test(text) && /a\s*\*\s*b/.test(text) && !/printf/.test(text) && ctx.status.files.length === 0
         },
         stuck: async (ctx) => {
-          if (ctx.status.files.length > 0) return '工作区还有没提交的改动：把 .gitignore 暂存并提交，这一步才算做完。'
-          const text = ctx.readFile('.gitignore')
-          if (!text.trim()) return '还没找到 .gitignore：在仓库根目录新建它。'
-          if (!/bin/i.test(text)) return '规则里没提到 .bin：写一行 *.bin 就够了。'
+          if (ctx.status.files.length > 0) return '工作区还有没提交的改动：把 src/calc.c 暂存并提交，这一步才算做完。'
+          const text = ctx.readFile('src/calc.c')
+          if (!/mul\s*\(/.test(text)) return '还没看到 mul 函数：在 src/calc.c 末尾加上 int mul(int a, int b) { return a * b; }'
+          if (!/a\s*\*\s*b/.test(text)) return 'mul 里应该用乘法（a * b），不是别的运算符。'
+          if (/printf/.test(text)) return '文件里还有 printf：调试输出不该跟着提交上去，删掉它。'
           return ''
         },
       },
       {
         id: 'push',
         title: '把这两条提交都推上去',
-        why: 'revert 产生的也是普通提交，推送它就是普通快进推送，不会覆盖队友的东西。队友拉一下，仓库就干净了。',
+        why: 'revert 产生的也是普通提交，推送它就是普通快进推送，不会覆盖队友的东西。队友拉一下就能拿到正确版本。',
         how: '点左栏「推送」。',
         check: async (ctx) => {
           const remote = await ctx.remoteMain()

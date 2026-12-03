@@ -889,9 +889,16 @@ button {
   flex-direction: column;
   min-height: 0;
 }
-.guide-dock > .practice-guide {
+.guide-dock > .practice-guide,
+.guide-dock > .practice-guide.is-open {
   flex: 1;
   max-height: none;
+  height: 100%;
+}
+/* 拖动放大后，内容区要跟着撑满，而不是留一片空白 */
+.guide-dock .guide-body {
+  flex: 1;
+  min-height: 0;
 }
 
 .practice-guide {

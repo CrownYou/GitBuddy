@@ -304,13 +304,13 @@ state = await practice.checkScenario(dst)
 check('revert 场景：初始三关都未完成', doneIds(state).length === 0, doneIds(state).join(','))
 
 const badHead = (await git.openRepo(dst)).log[0]
-check('坏提交（测试数据）已经在远程也能撤', /测试数据/.test(badHead.subject), badHead.subject)
+check('坏提交（写错的乘法）已经在远程也能撤', /乘法/.test(badHead.subject), badHead.subject)
 
 const reverted = await git.revertCommit(dst, badHead.hash)
 check('revert 不产生冲突', reverted.conflicted === false, '')
 state = await practice.checkScenario(dst)
 check('revert 场景：第一关通过', doneIds(state).includes('revert'), doneIds(state).join(','))
-check('revert 后 temp-data.bin 消失了', !fs.existsSync(path.join(dst, 'temp-data.bin')), '')
+check('revert 后 calc.c 里的 printf 也没了', !fs.readFileSync(path.join(dst, 'src/calc.c'), 'utf8').includes('printf'), '')
 
 const afterLog = (await git.openRepo(dst)).log
 check(
@@ -319,12 +319,13 @@ check(
   afterLog[0].subject,
 )
 
-// 补一条 ignore 规则（防止下次再犯）
-write('.gitignore', '*.bin\n')
-await git.stage(dst, ['.gitignore'])
-await git.commit(dst, '忽略测试数据', '')
+// 正确地重做一遍（纯改代码）
+const calc = fs.readFileSync(path.join(dst, 'src/calc.c'), 'utf8')
+write('src/calc.c', `${calc.trimEnd()}\n\nint mul(int a, int b) {\n    return a * b;\n}\n`)
+await git.stage(dst, ['src/calc.c'])
+await git.commit(dst, '正确实现乘法', '')
 state = await practice.checkScenario(dst)
-check('revert 场景：补好 .gitignore 后两关通过', doneIds(state).join(',') === 'revert,ignore', doneIds(state).join(','))
+check('revert 场景：重写功能后两关通过', doneIds(state).join(',') === 'revert,redo', doneIds(state).join(','))
 
 await git.pushBranch(dst)
 state = await practice.checkScenario(dst)
