@@ -32,6 +32,11 @@ export function Sidebar({
   onSetRemote,
   busy,
 }: Props) {
+  // 什么时候值得高亮：推送是"有本地提交没推上去"，拉取是"远程有提交没拉下来"
+  const hasRemote = Boolean(repo.remoteUrl)
+  const canPush = hasRemote && (status.ahead > 0 || !status.upstream)
+  const canPull = hasRemote && status.behind > 0
+
   const untracked = status.files.filter((f) => f.x === '?' || f.y === '?').length
   const staged = status.files.filter((f) => f.x !== ' ' && f.x !== '?').length
   const worktree = status.files.filter((f) => f.y !== ' ' && f.y !== '?').length
@@ -93,11 +98,39 @@ export function Sidebar({
                 : 'GitHub / Gitee 上的那份'}
           </div>
           <div className="zone-actions">
-            <button type="button" className="zone-btn" disabled={busy || !repo.remoteUrl} onClick={onPull}>
+            <button
+              type="button"
+              className={`zone-btn${canPull ? ' is-suggested is-pull' : ''}`}
+              disabled={busy || !repo.remoteUrl}
+              title={
+                !repo.remoteUrl
+                  ? '先关联远程仓库'
+                  : canPull
+                    ? `远程有 ${status.behind} 个提交可以拉下来`
+                    : '远程没有新提交，拉取也不会改变什么'
+              }
+              onClick={onPull}
+            >
               拉取
+              {canPull && <span className="zone-badge">{status.behind}</span>}
             </button>
-            <button type="button" className="zone-btn" disabled={busy || !repo.remoteUrl} onClick={onPush}>
+            <button
+              type="button"
+              className={`zone-btn${canPush ? ' is-suggested' : ''}`}
+              disabled={busy || !repo.remoteUrl}
+              title={
+                !repo.remoteUrl
+                  ? '先关联远程仓库'
+                  : !status.upstream
+                    ? '第一次推送，会顺带建立上游分支'
+                    : canPush
+                      ? `有 ${status.ahead} 个提交还没推上去`
+                      : '本地没有新提交可推送'
+              }
+              onClick={onPush}
+            >
               推送
+              {canPush && status.upstream && <span className="zone-badge">{status.ahead}</span>}
             </button>
           </div>
           {!repo.remoteUrl && (
