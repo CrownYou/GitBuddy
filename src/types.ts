@@ -131,6 +131,8 @@ export interface PracticeTask {
   how: string
   /** 这个任务需要改的文件（空表示不涉及改文件） */
   file: string
+  /** 一个任务可能要改多个文件，界面会给每个文件一个「打开所在位置」 */
+  files: string[]
   /** 还没通过时，告诉学生"还差什么" */
   stuck: string
   /** 自动判定是否通过 */

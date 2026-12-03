@@ -35,13 +35,14 @@ export function PracticeTasks({ tasks, onReveal, onMark }: Props) {
               </div>
             )}
 
-            {(task.file || onMark) && (
+            {(task.files?.length > 0 || onMark) && (
               <div className="task-actions">
-                {task.file && onReveal && (
-                  <button type="button" className="ref-btn" onClick={() => onReveal(task.file)}>
-                    {task.file.includes('.') ? `打开 ${task.file} 所在位置` : `打开 ${task.file} 文件夹`}
-                  </button>
-                )}
+                {onReveal &&
+                  (task.files ?? (task.file ? [task.file] : [])).map((file) => (
+                    <button key={file} type="button" className="ref-btn" onClick={() => onReveal(file)}>
+                      {file.includes('.') ? `打开 ${file} 所在位置` : `打开 ${file} 文件夹`}
+                    </button>
+                  ))}
                 {onMark && !task.done && (
                   <button type="button" className="ref-btn" onClick={() => onMark(task.id, true)}>
                     我已完成

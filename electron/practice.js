@@ -212,6 +212,7 @@ const SCENARIOS = [
         title: '只提交 src/main.c 的改动',
         why: '一个提交只讲一件事。这次只讲"补完注释"，把笔记一起带进去，将来回看历史就分不清了。',
         how: '在「改动」里只把 src/main.c 那一行点「暂存」（**不要**点「全部暂存」），写信息后提交。',
+        files: ['src/main.c'],
         check: (ctx) => ctx.log.length >= 2,
       },
       {
@@ -219,6 +220,7 @@ const SCENARIOS = [
         title: '把 notes.txt 也提交掉',
         why: 'notes.txt 现在标着 `U`（未跟踪）——Git 完全不认识它，不会自动进提交。这是新手最常见的"我明明提交了，怎么没有"的原因。',
         how: '点「刷新」，notes.txt 出现在工作区 → 点它右边的「暂存」→ 再提交一次。',
+        files: ['notes.txt'],
         check: (ctx) => ctx.log.length >= 3 && ctx.status.files.length === 0,
       },
     ],
@@ -268,6 +270,7 @@ const SCENARIOS = [
         title: '提交这次修复',
         why: '修复也要留痕。将来别人问"这个 bug 什么时候修的、为什么这么修"，答案应该能从历史里读出来。',
         how: '暂存 src/calc.c → 写提交信息"修正加法实现" → 提交。',
+        files: ['src/calc.c'],
         check: (ctx) => ctx.log.length >= 5,
       },
       {
@@ -434,6 +437,7 @@ const SCENARIOS = [
         title: '把 conflict/demo 合并进 main（会撞冲突）',
         why: '合并前 GitBuddy 会先用 merge-tree 做一次"假合并"，所以它能在动手之前就告诉你哪几个文件会冲突——用这个预检，你就不会糊里糊涂掉进冲突状态。',
         how: '悬停 conflict/demo → 点「合并」→ 弹窗红色警告列出 src/main.c → 点「仍然合并」。',
+        files: ['src/main.c'],
         check: async (ctx) => ctx.state.merging || (await ctx.mergeEvidence()),
       },
       {
@@ -490,6 +494,7 @@ const SCENARIOS = [
         title: '用「撤销」把刚才那次提交退掉',
         why: '撤销提交 = `git reset --soft HEAD~1`：只把 HEAD 往回挪一格，提交没了，但改动原封不动退回暂存区。它和"把文件删了"完全是两回事——你的调试那一行还在。',
         how: '点顶部「撤销」，弹框里会显示要撤销的是哪一步（就是你刚提交的那条），点「确认撤销」。然后看左栏：提交数回到 2，但「暂存区」里多了 src/main.c。',
+        files: ['src/main.c'],
         check: (ctx) =>
           ctx.log.length === 2 &&
           ctx.status.files.some((file) => file.x !== ' ' && file.x !== '?'),
@@ -499,7 +504,7 @@ const SCENARIOS = [
         title: '清掉调试代码，然后提交一个正经的改动',
         why: '撤销只是"把提交退回来"，改动仍然躺在暂存区里。如果你根本不想留这次改动，还得再走一步：取消暂存 → 删掉调试那行。这就是"撤销提交"和"丢弃改动"的区别——前者可逆，后者是你主动放弃。清干净之后再接着干活。',
         how: '① 「改动」面板点 src/main.c 的「取消」；② 编辑器里把 printf 那行删掉，保存 → 刷新；③ 给 README.md 加一行说明，暂存后提交。',
-        file: 'src/main.c',
+        files: ['src/main.c', 'README.md'],
         check: (ctx) =>
           ctx.log.length >= 3 &&
           ctx.status.files.length === 0 &&
@@ -889,6 +894,8 @@ async function checkScenario(dir) {
       why: task.why,
       how: task.how,
       file: task.file || '',
+      // 一个任务可能要改好几个文件（比如既改 src/main.c 又改 README.md）
+      files: task.files || (task.file ? [task.file] : []),
       stuck,
       auto,
       manual: recorded === true,
@@ -956,6 +963,7 @@ function remoteBarePath(dir) {
 }
 
 module.exports = {
+  SCENARIOS,
   listScenarios,
   buildScenario,
   checkScenario,
