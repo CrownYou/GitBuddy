@@ -424,23 +424,7 @@ button {
   background: rgba(210, 153, 34, 0.24);
   color: #ffd79a;
 }
-.zone-badge {
-  display: inline-block;
-  margin-left: 5px;
-  min-width: 17px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: #4f8cff;
-  color: #08101d;
-  font-size: 10.5px;
-  font-weight: 800;
-  line-height: 1.45;
-  vertical-align: 0;
-  letter-spacing: 0.2px;
-}
-.zone-btn.is-suggested.is-pull .zone-badge {
-  background: #ffc86b;
-}
+
 
 .zone-note {
   margin-top: 6px;

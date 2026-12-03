@@ -112,7 +112,6 @@ export function Sidebar({
               onClick={onPull}
             >
               拉取
-              {canPull && <span className="zone-badge">{status.behind}</span>}
             </button>
             <button
               type="button"
@@ -130,7 +129,6 @@ export function Sidebar({
               onClick={onPush}
             >
               推送
-              {canPush && status.upstream && <span className="zone-badge">{status.ahead}</span>}
             </button>
           </div>
           {!repo.remoteUrl && (
