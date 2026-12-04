@@ -207,6 +207,12 @@ export default function App() {
         setRepoMenuOpen(true)
         return
       }
+      if (kind === 'create-repo') {
+        // 截图用：默认位置换成中性目录，避免出现 C:\Users\<用户名>
+        setCreateParent(process.env.GITBUDDY_SHOT_CREATE_PARENT || 'C:\\GitBuddy截图')
+        setDialog({ kind } as BranchDialog)
+        return
+      }
       const simple = ['create', 'practice', 'create-repo', 'clone', 'open-repo', 'about', 'set-remote']
       if (simple.includes(kind)) setDialog({ kind } as BranchDialog)
     }, 4000)
@@ -964,7 +970,7 @@ export default function App() {
   // 截图专用：GITBUDDY_SHOT_ACTION=pushfail 时自动推一次，把「推送被拒」的提示拍下来
   // 走的是和点按钮完全一样的 runRemote，这样拍到的就是真实行为
   useEffect(() => {
-    if (shotAction !== 'pushfail') return
+    if (shotAction !== 'pushfail' && shotAction !== 'push') return
     const timer = window.setTimeout(() => {
       if (currentDirRef.current) void runRemote('push')
     }, 2600)
