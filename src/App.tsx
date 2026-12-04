@@ -196,13 +196,21 @@ export default function App() {
   useEffect(() => {
     if (!shotDialog) return
     const [kind, arg] = shotDialog.split(':')
-    if (kind === 'merge' && arg) {
-      setNoFf(false)
-      setDialog({ kind: 'merge', branch: arg })
-      return
-    }
-    const simple = ['create', 'practice', 'create-repo', 'clone', 'open-repo', 'about', 'set-remote']
-    if (simple.includes(kind)) setDialog({ kind } as BranchDialog)
+    // 等仓库加载完再弹：否则弹窗会被"仓库已打开"的副作用关掉
+    const timer = window.setTimeout(() => {
+      if (kind === 'merge' && arg) {
+        setNoFf(false)
+        setDialog({ kind: 'merge', branch: arg })
+        return
+      }
+      if (kind === 'repo-menu') {
+        setRepoMenuOpen(true)
+        return
+      }
+      const simple = ['create', 'practice', 'create-repo', 'clone', 'open-repo', 'about', 'set-remote']
+      if (simple.includes(kind)) setDialog({ kind } as BranchDialog)
+    }, 4000)
+    return () => window.clearTimeout(timer)
   }, [])
 
 
