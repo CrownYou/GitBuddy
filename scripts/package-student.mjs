@@ -75,9 +75,10 @@ function main() {
 卸载：
 - 删掉整个 GitBuddy 文件夹，不需要卸载程序，也不会残留注册表项。
 - 还要删 %APPDATA%\\gitbuddy（账号令牌和设置在里面，删文件夹删不到它）。
-- 详细步骤和备份方法见 docs 文件夹里的「更新与卸载说明」。
+- 详细步骤和备份方法见本文件夹里的「更新与卸载说明.md」。
 `
   fs.writeFileSync(path.join(outDir, '使用说明.txt'), note, 'utf8')
+  fs.copyFileSync(path.join(devRoot, '更新与卸载说明.md'), path.join(outDir, '更新与卸载说明.md'))
 
   const total = (dir) =>
     fs
