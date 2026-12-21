@@ -2715,3 +2715,39 @@ button {
   font-size: 12px;
 }
 
+
+/* ---------- 树形图宽度可拖拽 ---------- */
+.graph-viewport {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.graph-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 11px;
+  margin-left: -5px;
+  z-index: 4;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.graph-resizer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 5px;
+  width: 1px;
+  background: rgba(79, 140, 255, 0.16);
+  transition: background 0.12s;
+}
+
+.graph-resizer:hover::after,
+.graph-resizer.is-dragging::after {
+  background: rgba(79, 140, 255, 0.7);
+}

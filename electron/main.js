@@ -297,6 +297,26 @@ handle('practiceBuild', async (id) => {
 handle('practiceCheck', (dir) => practice.checkScenario(dir))
 handle('practiceMark', (dir, taskId, done) => practice.markTask(dir, taskId, done))
 
+const settingsFile = () => path.join(app.getPath('userData'), 'settings.json')
+function readSettings() {
+  try {
+    return JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) || {}
+  } catch {
+    return {}
+  }
+}
+function writeSettings(patch) {
+  const next = { ...readSettings(), ...(patch || {}) }
+  try {
+    fs.writeFileSync(settingsFile(), JSON.stringify(next, null, 2), 'utf8')
+  } catch {
+    // 写不进去就算了，下次启动回到默认值
+  }
+  return next
+}
+handle('settingsGet', () => readSettings())
+handle('settingsSet', (patch) => writeSettings(patch))
+
 handle('appInfo', () => ({
   version: app.getVersion(),
   electron: process.versions.electron,

@@ -130,6 +130,8 @@ interface GitBuddyBridge {
   resetTo(dir: string, target: string, mode: 'soft' | 'hard'): Promise<{ target: string; mode: string }>
   revertCommit(dir: string, sha: string): Promise<{ conflicted: boolean; output: string }>
   revParse(dir: string, ref: string): Promise<string>
+  settingsGet(): Promise<Record<string, unknown>>
+  settingsSet(patch: Record<string, unknown>): Promise<Record<string, unknown>>
 }
 
 declare global {
@@ -229,4 +231,6 @@ export const api = {
     needBridge().resetTo(dir, target, mode),
   revertCommit: (dir: string, sha: string) => needBridge().revertCommit(dir, sha),
   revParse: (dir: string, ref: string) => needBridge().revParse(dir, ref),
+  settingsGet: () => needBridge().settingsGet(),
+  settingsSet: (patch: Record<string, unknown>) => needBridge().settingsSet(patch),
 }
