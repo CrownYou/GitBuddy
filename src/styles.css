@@ -810,7 +810,7 @@ button {
   border: 1px solid rgba(163, 113, 247, 0.4);
 }
 .task-label.how {
-  background: rgba(79, 140, 255, 0.16);
+  background: rgba(79, 140, 255, 0.26);
   color: #9cc0ff;
   border: 1px solid rgba(79, 140, 255, 0.4);
 }
@@ -1576,7 +1576,7 @@ button {
   background: rgba(79, 140, 255, 0.07);
 }
 .graph-row.is-selected {
-  background: rgba(79, 140, 255, 0.16);
+  background: rgba(79, 140, 255, 0.26);
 }
 
 .row-subject {
@@ -2743,7 +2743,7 @@ button {
   bottom: 0;
   left: 5px;
   width: 1px;
-  background: rgba(79, 140, 255, 0.16);
+  background: rgba(79, 140, 255, 0.26);
   transition: background 0.12s;
 }
 

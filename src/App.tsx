@@ -1367,7 +1367,7 @@ export default function App() {
             <div className="center-head">
               <span className="center-title">提交图</span>
               <span className="center-hint">
-                {snapshot.log.length} 个提交 · 点一个提交看它改了什么 · 圆点是提交，线是父子关系
+                {snapshot.log.length} 个提交 · 点一个提交看它改了什么 · 圆点是提交，线是父子关系 · 拖树形图右缘可调宽度
               </span>
               <SyncChip
                 upstream={snapshot.status.upstream}
