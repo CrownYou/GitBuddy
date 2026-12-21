@@ -67,8 +67,15 @@ function main() {
 - docs 文件夹里有课程大纲和使用说明。
 - 软件里点左上角 GitBuddy 标志，可以打开文档文件夹和看赞助信息。
 
+更新：
+- 关闭 GitBuddy，下载新的 GitBuddy.zip，解压后把里面的内容复制到本文件夹覆盖（提示冲突选「替换目标中的文件」）。
+- 不要删掉旧的 GitBuddy 文件夹再解压新的：那样会把 .practice 里的练习进度一起删掉。
+- 账号令牌、界面设置和最近仓库在 %APPDATA%\\gitbuddy，不在本文件夹里，覆盖更新不会动它们。
+
 卸载：
-- 直接删掉整个文件夹即可，不会残留注册表项。
+- 删掉整个 GitBuddy 文件夹，不需要卸载程序，也不会残留注册表项。
+- 还要删 %APPDATA%\\gitbuddy（账号令牌和设置在里面，删文件夹删不到它）。
+- 详细步骤和备份方法见 docs 文件夹里的「更新与卸载说明」。
 `
   fs.writeFileSync(path.join(outDir, '使用说明.txt'), note, 'utf8')
 
